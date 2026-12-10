@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+
+# Dữ liệu trạm không đưa lên repo công khai: đặt tệp Excel vào data/raw/ rồi chạy `make data`
+data/raw/*.xlsx
+web/data/*.json
+web/data/*.xlsx

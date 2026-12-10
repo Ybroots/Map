@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bản đồ trạm BTS Lâm Đồng</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <h1>Bản đồ trạm BTS Lâm Đồng</h1>
+    <p class="sub" id="srcinfo">Đang tải dữ liệu…</p>
+    <div class="count"><span id="nShow">0</span> <small>/ <span id="nAll">0</span> trạm đang hiển thị</small></div>
+
+    <label class="f" for="q">Tìm theo tên trạm hoặc xã/phường</label>
+    <input type="search" id="q" placeholder="vd. LDG0100, Gia Hiệp…">
+
+    <label class="f" for="colorBy">Tô màu điểm theo</label>
+    <select id="colorBy"></select>
+
+    <label class="f" for="base">Bản đồ nền</label>
+    <select id="base">
+      <option value="osm">OpenStreetMap</option>
+      <option value="light">Nền sáng (Carto)</option>
+      <option value="sat">Ảnh vệ tinh (Esri)</option>
+    </select>
+
+    <div id="groups"></div>
+
+    <div class="btns">
+      <button id="reset">Bỏ mọi bộ lọc</button>
+      <button id="fit">Thu phóng vừa các điểm</button>
+      <button id="csv">Tải danh sách đang lọc (CSV)</button>
+    </div>
+
+    <div class="note warn">Cờ công nghệ (2G/3G/4G/5G) chỉ đầy đủ cho Lâm Đồng cũ. Ở Bình Thuận cũ và Đắk Nông cũ dữ liệu gốc thiếu hoặc ghi mặc định 3G, nên lọc theo công nghệ ở hai vùng này chưa phản ánh thực tế. Loại trạm cũng gần như chỉ có ở Bình Thuận cũ.</div>
+    <div class="note">“Tỉnh cũ” suy ra từ vị trí theo mã trạm Viettel (LDG, BTN, DCN). “Dùng chung vị trí” = có trạm nhà mạng khác trong bán kính 50 m.</div>
+  </aside>
+  <button id="toggle">☰ Bộ lọc</button>
+  <div id="map"></div>
+</div>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
