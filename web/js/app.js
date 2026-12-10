@@ -33,7 +33,7 @@
     light: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, attribution: '© OpenStreetMap © CARTO' }),
     sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Imagery' }),
   };
-  let curBase = bases.osm.addTo(map);
+  let curBase = bases.sat.addTo(map); // mặc định: ảnh vệ tinh Esri (OpenStreetMap có thể bị chặn ở một số mạng)
   const renderer = L.canvas({ padding: 0.3 });
   const layer = L.layerGroup().addTo(map);
   const legend = L.control({ position: 'bottomright' });
