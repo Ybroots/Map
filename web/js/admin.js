@@ -38,7 +38,7 @@
     $('loginView').hidden = true; $('appView').hidden = false;
     $('who').textContent = `${me.username} (${me.role === 'admin' ? 'quản trị viên' : 'biên tập viên'})`;
     const isAdmin = me.role === 'admin';
-    const tabs = [['sites', 'Trạm'], ['vr', 'Nhập VR 360'], ...(isAdmin ? [['fields', 'Trường dữ liệu'], ['users', 'Tài khoản'], ['log', 'Nhật ký']] : [])];
+    const tabs = [['sites', 'Trạm'], ['vr', 'Nhập VR 360'], ...(isAdmin ? [['fields', 'Trường dữ liệu'], ['users', 'Tài khoản'], ['ai', 'AI (Gemini)'], ['log', 'Nhật ký']] : [])];
     $('tabs').innerHTML = tabs.map(([k, l]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${l}</button>`).join('');
     $('addSite').hidden = !isAdmin; $('exp').hidden = !isAdmin;
     const sel = $('sop'); if (sel.options.length < 2) OPS.forEach((o) => sel.add(new Option(o, o)));
@@ -49,8 +49,8 @@
   function show(t) {
     tab = t;
     document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', b.dataset.t === t));
-    ['sites', 'vr', 'fields', 'users', 'log'].forEach((k) => { $('v-' + k).hidden = k !== t; });
-    ({ sites: loadSites, fields: loadFields, users: loadUsers, log: loadLog, vr: () => {} })[t]().catch((e) => toast(e.message, true));
+    ['sites', 'vr', 'fields', 'users', 'ai', 'log'].forEach((k) => { $('v-' + k).hidden = k !== t; });
+    ({ sites: loadSites, fields: loadFields, users: loadUsers, ai: loadAi, log: loadLog, vr: () => {} })[t]().catch((e) => toast(e.message, true));
   }
 
   // ---------- trạm ----------
@@ -267,6 +267,33 @@
   $('nuAdd').addEventListener('click', guard(async () => {
     await api('/api/admin/users', { method: 'POST', body: { username: $('nu').value, password: $('np').value, role: $('nr').value } });
     $('nu').value = ''; $('np').value = ''; toast('Đã thêm tài khoản'); loadUsers();
+  }));
+
+  // ---------- AI ----------
+  const aiShow = (ok, msg) => { const b = $('aiRes'); b.className = 'res-box ' + (ok ? 'ok' : 'bad'); b.textContent = msg; };
+  async function loadAi() {
+    const s = await api('/api/admin/ai');
+    $('aiState').innerHTML = s.configured
+      ? `<span class="tag ok">Đã cài khóa</span> <span class="mono">${esc(s.masked)}</span> · nguồn: ${s.source === 'db' ? 'trang quản trị' : 'tệp .env'} · mô hình đang dùng: <b>${esc(s.model)}</b>`
+      : '<span class="tag off">Chưa cài khóa</span> Các nút AI trên bản đồ đang ẩn.';
+    $('aiModel').value = s.model; $('aiModel').placeholder = s.default_model;
+    $('aiKey').value = ''; $('aiClear').hidden = s.source !== 'db'; $('aiRes').textContent = '';
+  }
+  $('aiEye').addEventListener('click', () => { const k = $('aiKey'); k.type = k.type === 'password' ? 'text' : 'password'; $('aiEye').textContent = k.type === 'password' ? 'Hiện' : 'Ẩn'; });
+  $('aiTest').addEventListener('click', guard(async () => {
+    $('aiTest').disabled = true; aiShow(true, 'Đang kiểm tra…'); $('aiRes').className = 'res-box';
+    try {
+      const r = await api('/api/admin/ai/test', { method: 'POST', body: { api_key: $('aiKey').value.trim(), model: $('aiModel').value.trim() } });
+      aiShow(r.ok, r.ok ? `Kết nối thành công với ${r.model} (${r.ms} ms). Gemini trả lời: “${r.reply}”.` : r.message);
+    } finally { $('aiTest').disabled = false; }
+  }));
+  $('aiSave').addEventListener('click', guard(async () => {
+    const body = { model: $('aiModel').value.trim() }; if ($('aiKey').value.trim()) body.api_key = $('aiKey').value.trim();
+    await api('/api/admin/ai', { method: 'PUT', body }); toast('Đã lưu cài đặt AI'); await loadAi();
+  }));
+  $('aiClear').addEventListener('click', guard(async () => {
+    if (!confirm('Xóa khóa Gemini đã lưu? Các nút AI sẽ ẩn nếu .env cũng không có khóa.')) return;
+    await api('/api/admin/ai', { method: 'PUT', body: { clear_key: true } }); toast('Đã xóa khóa'); await loadAi();
   }));
 
   // ---------- nhật ký ----------

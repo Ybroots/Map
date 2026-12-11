@@ -33,7 +33,7 @@ Lần chạy đầu, máy chủ nạp `web/data/sites.json` vào cơ sở dữ l
 
 ## Tích hợp Gemini
 
-Đặt `GEMINI_API_KEY` trong `.env` (khóa chỉ nằm ở máy chủ, không bao giờ gửi xuống trình duyệt; `.env` đã nằm trong `.gitignore`). Khi có khóa, hiện nút "Hỏi AI":
+Cài khóa ở trang quản trị: **/admin → tab "AI (Gemini)"** (chỉ quản trị viên). Dán khóa, chọn mô hình, bấm "Kiểm tra kết nối" để thử trước khi "Lưu". Khóa lưu trong `data/app.db`, không hiển thị lại và không gửi xuống trình duyệt người xem; nhật ký chỉ ghi 4 ký tự đầu và cuối. Cách khác là đặt `GEMINI_API_KEY` trong `.env` (khóa lưu trong trang quản trị được ưu tiên). Khi có khóa, hiện nút "Hỏi AI":
 
 - **Hỏi đáp và lọc bản đồ**: Gemini chỉ chuyển câu hỏi thành bộ lọc có kiểm tra; máy chủ tự đếm trên dữ liệu công khai rồi Gemini diễn đạt kết quả, nên số liệu không bị bịa. Kết quả lọc được áp lên bản đồ.
 - **Tóm tắt** một trạm (trong popup) hoặc một khu vực (trong "Quanh bạn"). Chỉ số liệu tổng hợp được gửi cho Gemini; vị trí của bạn không bao giờ được gửi.
@@ -41,7 +41,7 @@ Lần chạy đầu, máy chủ nạp `web/data/sites.json` vào cơ sở dữ l
 
 ## Điểm cuối API
 
-Công khai: `GET /api/sites`, `GET /api/config`, `POST /api/ai/ask`, `POST /api/ai/summary`. Quản trị (cần đăng nhập, gửi kèm header `x-requested-with: fetch`): `/api/auth/*`, `/api/admin/sites`, `/api/admin/vr360/import`, `/api/admin/fields`, `/api/admin/users`, `/api/admin/audit`, `/api/admin/stats`, `/api/admin/export.csv`. Tài liệu tương tác tại `/api/docs`.
+Công khai: `GET /api/sites`, `GET /api/config`, `POST /api/ai/ask`, `POST /api/ai/summary`. Quản trị (cần đăng nhập, gửi kèm header `x-requested-with: fetch`): `/api/auth/*`, `/api/admin/sites`, `/api/admin/vr360/import`, `/api/admin/fields`, `/api/admin/ai` (+ `/test`), `/api/admin/users`, `/api/admin/audit`, `/api/admin/stats`, `/api/admin/export.csv`. Tài liệu tương tác tại `/api/docs`.
 
 Khi chạy bằng máy chủ này, `/data/*` bị chặn để tệp `sites.json` gốc không lộ các trường đã ẩn.
 

@@ -99,7 +99,7 @@ def test_input_validation_and_errors(tmp_path):
     assert c.post("/api/ai/ask", json={"question": ""}).status_code == 422
     assert c.post("/api/ai/ask", json={"question": "x" * 401}).status_code == 422
     r = c.post("/api/ai/ask", json={"question": "a"})
-    assert r.status_code == 502 and KEY not in r.text and "GEMINI_API_KEY" in r.json()["detail"]
+    assert r.status_code == 502 and KEY not in r.text and "tab AI" in r.json()["detail"]
     assert c.post("/api/ai/ask", json={"question": "a"}).status_code == 429
     assert c.post("/api/ai/ask", json={"question": "a"}).status_code == 504
     assert c.post("/api/ai/ask", json={"question": "a"}).status_code == 502
@@ -140,3 +140,61 @@ def test_hidden_field_not_sent_to_gemini(tmp_path):
 def test_clean_plan_bounds():
     p = A.clean_plan({"intent": "zzz", "height_min": "abc", "within_km": 9999, "min_tech": "9G", "colocated": "maybe"})
     assert p["intent"] == "count" and p["height_min"] == -1 and p["within_km"] == 50 and p["min_tech"] == "" and p["colocated"] == "any"
+
+
+NEWKEY = "AIzaSyTHU-NGHIEM-KHOA-MOI-1234567890"
+
+
+def test_admin_sets_and_tests_key(tmp_path):
+    f = Fake("OK", 403, "OK", {"intent": "off_topic"})
+    c = make(tmp_path, f, key="")
+    assert c.get("/api/config").json()["ai"] is False
+    assert c.get("/api/admin/ai").status_code == 401
+    login(c)
+    st = c.get("/api/admin/ai").json()
+    assert st["configured"] is False and st["source"] == "none"
+    assert c.put("/api/admin/ai", json={"api_key": "ngan"}, headers=H).status_code == 422
+    assert c.put("/api/admin/ai", json={"api_key": "co khoang trang " * 3}, headers=H).status_code == 422
+    assert c.put("/api/admin/ai", json={"model": "bad model!"}, headers=H).status_code == 422
+    # kiểm tra khóa chưa lưu
+    r = c.post("/api/admin/ai/test", json={"api_key": NEWKEY, "model": "gemini-2.5-flash-lite"}, headers=H).json()
+    assert r["ok"] is True and r["model"] == "gemini-2.5-flash-lite" and "ms" in r
+    assert f.reqs[0].headers["x-goog-api-key"] == NEWKEY and "gemini-2.5-flash-lite" in str(f.reqs[0].url)
+    assert c.get("/api/admin/ai").json()["configured"] is False
+    r = c.post("/api/admin/ai/test", json={"api_key": NEWKEY}, headers=H).json()
+    assert r["ok"] is False and r["status"] == 502 and NEWKEY not in json.dumps(r)
+    # lưu
+    st = c.put("/api/admin/ai", json={"api_key": NEWKEY, "model": "gemini-2.5-pro"}, headers=H).json()
+    assert st["configured"] and st["source"] == "db" and st["model"] == "gemini-2.5-pro" and NEWKEY not in json.dumps(st) and st["masked"].startswith("AIza")
+    assert NEWKEY not in c.get("/api/admin/ai").text
+    assert c.get("/api/config").json()["ai"] is True
+    assert c.post("/api/admin/ai/test", json={}, headers=H).json()["ok"] is True  # dùng khóa đã lưu
+    assert f.reqs[2].headers["x-goog-api-key"] == NEWKEY and "gemini-2.5-pro" in str(f.reqs[2].url)
+    # câu hỏi dùng khóa đã lưu
+    assert c.post("/api/ai/ask", json={"question": "a"}).status_code == 200
+    assert f.reqs[3].headers["x-goog-api-key"] == NEWKEY
+    audit = json.dumps(c.get("/api/admin/audit").json(), ensure_ascii=False)
+    assert NEWKEY not in audit and "ai_key_set" in audit
+    # xóa
+    st = c.put("/api/admin/ai", json={"clear_key": True}, headers=H).json()
+    assert st["configured"] is False and c.get("/api/config").json()["ai"] is False
+
+
+def test_env_key_fallback_and_editor_forbidden(tmp_path):
+    c = make(tmp_path, Fake("OK"))
+    login(c)
+    st = c.get("/api/admin/ai").json()
+    assert st["source"] == "env" and st["configured"] and KEY not in json.dumps(st)
+    c.post("/api/admin/users", json={"username": "bt", "password": "matkhau-bt-1", "role": "editor"}, headers=H)
+    c.post("/api/auth/logout", headers=H)
+    login(c, "bt", "matkhau-bt-1")
+    assert c.get("/api/admin/ai").status_code == 403
+    assert c.put("/api/admin/ai", json={"api_key": NEWKEY}, headers=H).status_code == 403
+    assert c.post("/api/admin/ai/test", json={"api_key": NEWKEY}, headers=H).status_code == 403
+
+
+def test_test_endpoint_throttled(tmp_path):
+    c = make(tmp_path, Fake(*["OK"] * 12))
+    login(c)
+    codes = [c.post("/api/admin/ai/test", json={}, headers=H).status_code for _ in range(11)]
+    assert codes[:10] == [200] * 10 and codes[10] == 429

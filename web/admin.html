@@ -97,6 +97,26 @@
       </div>
     </section>
 
+    <section id="v-ai" hidden>
+      <div class="panel">
+        <h2>Cài đặt AI (Gemini)</h2>
+        <p class="d" id="aiState"></p>
+        <div class="grid2" style="max-width:640px">
+          <label class="f" style="grid-column:1/-1"><span>Khóa API Gemini <span class="hint">(<a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">lấy khóa tại Google AI Studio</a>)</span></span>
+            <span class="keyrow"><input type="password" id="aiKey" autocomplete="new-password" spellcheck="false" placeholder="Dán khóa mới; để trống để giữ khóa hiện tại"><button type="button" class="btn sm" id="aiEye">Hiện</button></span></label>
+          <label class="f"><span>Mô hình</span><input type="text" id="aiModel" list="aiModels" maxlength="60" autocomplete="off"></label>
+          <datalist id="aiModels"><option value="gemini-2.5-flash"><option value="gemini-2.5-flash-lite"><option value="gemini-2.5-pro"><option value="gemini-2.0-flash"></datalist>
+        </div>
+        <div class="bar" style="margin:4px 0 0">
+          <button class="btn" id="aiTest">Kiểm tra kết nối</button>
+          <button class="btn primary" id="aiSave">Lưu</button>
+          <button class="btn danger" id="aiClear" hidden>Xóa khóa đã lưu</button>
+        </div>
+        <div class="res-box" id="aiRes" role="status"></div>
+        <p class="d" style="margin-top:14px">Khóa được lưu trong cơ sở dữ liệu của máy chủ, không hiển thị lại và không gửi xuống trình duyệt của người xem bản đồ. Khóa lưu ở đây được ưu tiên hơn khóa trong tệp <span class="mono">.env</span>. Bấm "Kiểm tra kết nối" để thử khóa đang nhập (hoặc khóa đã lưu) trước khi lưu.</p>
+      </div>
+    </section>
+
     <section id="v-log" hidden>
       <table><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Thao tác</th><th>Trạm</th><th>Chi tiết</th></tr></thead><tbody id="lbody"></tbody></table>
     </section>

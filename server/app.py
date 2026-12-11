@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import re
 import time
 from pathlib import Path
 
@@ -40,7 +41,16 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
     app.state.settings, app.state.con = st, con
     throttle = Throttle(5, 300)
     ai_throttle = Throttle(20, 60)
-    gem = A.Gemini(st.gemini_key, st.gemini_model, ai_transport, st.gemini_base) if st.gemini_key else None
+    test_throttle = Throttle(10, 60)
+
+    def ai_settings():
+        """Khóa lưu trong trang quản trị được ưu tiên; nếu chưa có thì dùng GEMINI_API_KEY trong .env."""
+        k, m = dbm.get_setting(con, "gemini_key"), dbm.get_setting(con, "gemini_model")
+        return (k or st.gemini_key), (m or st.gemini_model), ("db" if k else "env" if st.gemini_key else "none")
+
+    def current_ai():
+        k, m, _ = ai_settings()
+        return A.Gemini(k, m, ai_transport, st.gemini_base) if k else None
 
     # ---------- xác thực ----------
     def current_user(request: Request):
@@ -107,7 +117,7 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
 
     @app.get("/api/config")
     def config():
-        return {"fields": fields_public(), "ai": bool(st.gemini_key)}
+        return {"fields": fields_public(), "ai": bool(ai_settings()[0])}
 
     @app.get("/api/sites")
     def public_sites(response: Response):
@@ -116,8 +126,8 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
 
     # ---------- AI (Gemini) ----------
     def ai_guard(request: Request):
-        if not gem:
-            raise HTTPException(503, "Chưa cấu hình GEMINI_API_KEY trên máy chủ")
+        if not current_ai():
+            raise HTTPException(503, "Chưa cài khóa Gemini. Quản trị viên vào trang quản trị, tab AI để cài.")
         key = request.client.host if request.client else "?"
         if ai_throttle.blocked(key):
             raise HTTPException(429, "Bạn hỏi quá nhanh. Hãy thử lại sau ít phút.")
@@ -137,7 +147,7 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
         if not q or len(q) > 400:
             raise HTTPException(422, "Câu hỏi cần từ 1 đến 400 ký tự")
         try:
-            return A.ask(gem, S.public_rows(con), q, latlon(body.get("here") or {}))
+            return A.ask(current_ai(), S.public_rows(con), q, latlon(body.get("here") or {}))
         except A.AIError as e:
             raise HTTPException(e.status, e.msg)
 
@@ -159,9 +169,62 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
         else:
             raise HTTPException(422, "kind phải là site hoặc area")
         try:
-            return {"text": gem.generate(A.SUMMARY_SYSTEM, "DU_LIEU: " + json.dumps(facts, ensure_ascii=False), None, 450)}
+            return {"text": current_ai().generate(A.SUMMARY_SYSTEM, "DU_LIEU: " + json.dumps(facts, ensure_ascii=False), None, 450)}
         except A.AIError as e:
             raise HTTPException(e.status, e.msg)
+
+    # ---------- quản trị: cài đặt AI ----------
+    MODEL_RE = re.compile(r"^[A-Za-z0-9._-]{3,60}$")
+
+    def mask(k: str) -> str:
+        return (k[:4] + "…" + k[-4:]) if len(k) > 12 else "…"
+
+    def ai_status():
+        k, m, src = ai_settings()
+        return {"configured": bool(k), "source": src, "masked": mask(k) if k else "", "model": m, "default_model": st.gemini_model}
+
+    @app.get("/api/admin/ai")
+    def ai_get(u=Depends(need_admin)):
+        return ai_status()
+
+    @app.put("/api/admin/ai")
+    def ai_put(body: dict, u=Depends(need_admin)):
+        if body.get("clear_key"):
+            dbm.set_setting(con, "gemini_key", "")
+            dbm.log(con, u["username"], "ai_key_clear")
+        elif "api_key" in body and str(body["api_key"]).strip():
+            k = str(body["api_key"]).strip()
+            if not 20 <= len(k) <= 200 or re.search(r"\s", k):
+                raise HTTPException(422, "Khóa API không hợp lệ (20–200 ký tự, không có khoảng trắng)")
+            dbm.set_setting(con, "gemini_key", k)
+            dbm.log(con, u["username"], "ai_key_set", None, mask(k))
+        if "model" in body:
+            m = str(body["model"] or "").strip()
+            if m and not MODEL_RE.match(m):
+                raise HTTPException(422, "Tên mô hình không hợp lệ")
+            dbm.set_setting(con, "gemini_model", m)
+            dbm.log(con, u["username"], "ai_model", None, m or "mặc định")
+        con.commit()
+        return ai_status()
+
+    @app.post("/api/admin/ai/test")
+    def ai_test(body: dict, request: Request, u=Depends(need_admin)):
+        key = str(body.get("api_key") or "").strip() or ai_settings()[0]
+        model = str(body.get("model") or "").strip() or ai_settings()[1]
+        if not key:
+            raise HTTPException(422, "Chưa có khóa API để kiểm tra")
+        if not MODEL_RE.match(model):
+            raise HTTPException(422, "Tên mô hình không hợp lệ")
+        tk = f"{u['id']}"
+        if test_throttle.blocked(tk):
+            raise HTTPException(429, "Kiểm tra quá nhanh, hãy thử lại sau một phút")
+        test_throttle.add(tk)
+        t0 = time.time()
+        try:
+            reply = A.Gemini(key, model, ai_transport, st.gemini_base).generate("Chỉ trả lời đúng một từ: OK", "Kiểm tra kết nối", None, 20)
+        except A.AIError as e:
+            return {"ok": False, "status": e.status, "message": e.msg, "model": model}
+        return {"ok": True, "model": model, "ms": round((time.time() - t0) * 1000), "reply": reply[:60]}
 
     # ---------- quản trị: trạm ----------
     def audit_user(u):

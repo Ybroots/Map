@@ -40,7 +40,7 @@ class Gemini:
         except httpx.HTTPError:
             raise AIError(502, "Không kết nối được Gemini.")
         if r.status_code in (400, 401, 403):
-            raise AIError(502, "Khóa Gemini không hợp lệ hoặc chưa được cấp quyền. Hãy kiểm tra GEMINI_API_KEY.")
+            raise AIError(502, "Khóa Gemini không hợp lệ hoặc chưa được cấp quyền. Hãy kiểm tra lại khóa trong trang quản trị, tab AI.")
         if r.status_code == 429:
             raise AIError(429, "Gemini đang quá tải hoặc hết hạn mức. Hãy thử lại sau.")
         if r.status_code >= 400:

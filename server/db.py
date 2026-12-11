@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS users(
 CREATE TABLE IF NOT EXISTS sessions(
   token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS settings(
+  key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, username TEXT, action TEXT, site_id INTEGER, detail TEXT
 );
@@ -93,3 +96,15 @@ def init(con: sqlite3.Connection) -> None:
 def log(con, username, action, site_id=None, detail=""):
     con.execute("INSERT INTO audit(ts,username,action,site_id,detail) VALUES(?,?,?,?,?)",
                 (time.time(), username, action, site_id, detail if isinstance(detail, str) else json.dumps(detail, ensure_ascii=False)))
+
+
+def get_setting(con, key, default=""):
+    r = con.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return r["value"] if r else default
+
+
+def set_setting(con, key, value):
+    if value in (None, ""):
+        con.execute("DELETE FROM settings WHERE key=?", (key,))
+    else:
+        con.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
