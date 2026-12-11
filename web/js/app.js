@@ -148,6 +148,7 @@
     $('sheetSum').textContent = `${fmt(shown.length)} trạm đang hiển thị`;
     $('srcinfo').textContent = shown.length === rows.length ? `${fmt(rows.length)} trạm` : `${fmt(shown.length)} trong ${fmt(rows.length)} trạm`;
     updateCounts();
+    writeHash();
     if (here) updateNear(false);
   }
 
@@ -162,6 +163,8 @@
       const btn = document.querySelector(`[data-all="${d.key}"]`);
       if (btn) btn.textContent = active[d.key].size === d.values.length ? 'Bỏ chọn' : 'Chọn tất cả';
     });
+    const nOff = DIMS.filter((d) => !['operator', 'vr'].includes(d.key) && active[d.key].size !== d.values.length).length;
+    const mb = $('moreBadge'); if (mb) { mb.hidden = !nOff; mb.textContent = nOff; }
   }
 
   function buildUI() {
@@ -174,10 +177,13 @@
       active[d.key] = new Set(d.values);
     });
     $('colorChips').innerHTML = DIMS.map((d) => `<button role="radio" aria-checked="${d.key === colorKey}" data-key="${d.key}">${esc(d.label)}</button>`).join('');
-    $('groups').innerHTML = DIMS.map((d) =>
+    const grpHtml = (d) =>
       `<div class="grp"><div class="grp-h"><h3>${esc(d.label)}${NOTES[d.key] ? `<button class="info" data-info="${d.key}" aria-expanded="false" aria-label="Giải thích ${esc(d.label)}">i</button>` : ''}</h3><button class="link" data-all="${d.key}">Bỏ chọn</button></div>${NOTES[d.key] ? `<p class="gnote" id="gn-${d.key}" hidden>${esc(NOTES[d.key])}</p>` : ''}<div class="chips">` +
       d.values.map((v) => `<button class="chip${d.key === 'operator' ? ' has-logo' : ''}" aria-pressed="true" data-dim="${d.key}" data-val="${esc(v)}" aria-label="${esc(v)}"><i class="dot" style="background:${d.colors[v]}"></i>${d.key === 'operator' ? logo(v) : esc(v)}<em></em></button>`).join('') +
-      '</div></div>').join('');
+      '</div></div>';
+    const MAIN = ['operator', 'vr'];
+    $('groups').innerHTML = DIMS.filter((d) => MAIN.includes(d.key)).map(grpHtml).join('') +
+      `<details class="morefilters" id="more"><summary>Lọc thêm<em id="moreBadge" hidden></em></summary>${DIMS.filter((d) => !MAIN.includes(d.key)).map(grpHtml).join('')}</details>`;
     $('baseSeg').innerHTML = BASES.map((b) => `<button role="radio" aria-checked="${b === curBase}" data-key="${b.key}">${esc(b.label)}</button>`).join('');
     $('radiusSeg').innerHTML = RADII.map((k) => `<button role="radio" aria-checked="${k === radiusKm}" data-km="${k}">${k} km</button>`).join('');
   }
@@ -221,6 +227,33 @@
       map.setView([s.x.lat, s.x.lon], Math.max(map.getZoom(), 16), { animate: false });
       openSite(s.x);
     }
+  }
+
+
+  let hashReady = false, hashTimer;
+  function flushHash() {
+    if (!hashReady) return;
+    {
+      const p = new URLSearchParams(), c = map.getCenter();
+      p.set('v', `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`);
+      const q = $('q').value.trim(); if (q) p.set('q', q);
+      if (colorKey !== 'operator') p.set('c', colorKey);
+      DIMS.forEach((d) => d.values.forEach((v) => { if (!active[d.key].has(v)) p.append('off', `${d.key}~${v}`); }));
+      history.replaceState(null, '', '#' + p);
+    }
+  }
+  function writeHash() { clearTimeout(hashTimer); hashTimer = setTimeout(flushHash, 250); }
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1)), out = { view: null };
+    if (p.get('q')) $('q').value = p.get('q').slice(0, 80);
+    p.getAll('off').forEach((s) => {
+      const [k, v] = s.split('~'); const d = DIMS.find((x) => x.key === k);
+      if (d && d.values.includes(v)) active[k].delete(v);
+    });
+    const c = p.get('c'); if (c && DIMS.some((d) => d.key === c)) { colorKey = c; setChecked($('colorChips'), $('colorChips').querySelector(`[data-key="${c}"]`)); }
+    const v = (p.get('v') || '').split(',').map(Number);
+    if (v.length === 3 && v.every(Number.isFinite) && v[0] > 8 && v[0] < 13.5 && v[1] > 104 && v[1] < 110 && v[2] >= 5 && v[2] <= 19) out.view = v;
+    return out;
   }
 
   function bindUI() {
@@ -277,6 +310,12 @@
     });
     $('fit').addEventListener('click', fit);
     $('csv').addEventListener('click', exportCsv);
+    $('share').addEventListener('click', async () => {
+      clearTimeout(hashTimer); flushHash();
+      const b = $('share'), old = b.textContent;
+      try { await navigator.clipboard.writeText(location.href); b.textContent = 'Đã sao chép ✓'; } catch (e) { prompt('Sao chép liên kết:', location.href); }
+      setTimeout(() => { b.textContent = old; }, 1600);
+    });
     $('sheetBtn').addEventListener('click', () => setSheet(!$('panel').classList.contains('open')));
   }
 
@@ -462,7 +501,11 @@
       rows.forEach((r) => { r._n = fold(r.name); r._a = fold(r.area); });
       cfg.fields.forEach((f) => { fieldLabels[f.key] = f.label; });
       aiOn = !!cfg.ai;
-      buildUI(); bindUI(); bindNear(); render(); fit();
+      buildUI(); bindUI(); bindNear();
+      const st = readHash();
+      render();
+      if (st.view) map.setView([st.view[0], st.view[1]], st.view[2], { animate: false }); else fit();
+      hashReady = true; map.on('moveend', writeHash); writeHash();
       if (aiOn) bindAI();
       $('helpBtn').addEventListener('click', Tour.start);
       if (!Tour.seen()) setTimeout(Tour.start, 600);
