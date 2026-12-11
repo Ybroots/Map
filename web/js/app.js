@@ -2,6 +2,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fold = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
   const fmt = (n) => n.toLocaleString('vi-VN');
   const FALLBACK = ['#e1251b', '#0a6fd6', '#1f9e5a', '#f28c00', '#7b3fbf', '#00a6a6', '#c2185b', '#8d6e63'];
   const RADII = [1, 2, 3, 5, 10, 20];
@@ -23,6 +24,7 @@
       get: (r) => (r.colocated ? 'Có' : 'Không') },
   ];
   DIMS.forEach((d) => { d.get = d.get || ((r) => r[d.key] || 'Không rõ'); });
+  const NOTES = {"province": "Suy ra từ vị trí theo mã trạm Viettel (LDG, BTN, DCN). Trạm sát ranh giới có thể bị gán nhầm.", "type": "Dữ liệu gốc chỉ phân loại cho phần lớn trạm Bình Thuận cũ. Các trạm khác nằm ở “Chưa phân loại”.", "tech_top": "Cờ công nghệ chỉ đầy đủ cho Lâm Đồng cũ. Ở Bình Thuận cũ và Đắk Nông cũ, dữ liệu thiếu hoặc ghi mặc định 3G.", "colocated": "Có trạm của nhà mạng khác trong bán kính 50 m."};
   const opDim = DIMS[0];
   const LOGO = { Viettel: 'viettel', VinaPhone: 'vinaphone', MobiFone: 'mobifone', Vietnamobile: 'vietnamobile', Gtel: 'gtel' };
   const logo = (op, cls = '') => (LOGO[op] ? `<img class="oplogo ${cls}${op === 'Vietnamobile' ? ' tall' : op === 'Gtel' ? ' semi' : ''}" src="img/logos/${LOGO[op]}.png" alt="${esc(op)}" title="${esc(op)}" loading="lazy">` : '');
@@ -131,8 +133,8 @@
   function passes(r, skipKey) {
     if (aiIds && !aiIds.has(r.id)) return false;
     for (const d of DIMS) if (d.key !== skipKey && !active[d.key].has(d.get(r))) return false;
-    const q = $('q').value.trim().toLowerCase();
-    return !q || r.name.toLowerCase().includes(q) || r.area.toLowerCase().includes(q);
+    const q = fold($('q').value.trim());
+    return !q || r._n.includes(q) || r._a.includes(q);
   }
 
   function render() {
@@ -173,7 +175,7 @@
     });
     $('colorChips').innerHTML = DIMS.map((d) => `<button role="radio" aria-checked="${d.key === colorKey}" data-key="${d.key}">${esc(d.label)}</button>`).join('');
     $('groups').innerHTML = DIMS.map((d) =>
-      `<div class="grp"><div class="grp-h"><h3>${esc(d.label)}</h3><button class="link" data-all="${d.key}">Bỏ chọn</button></div><div class="chips">` +
+      `<div class="grp"><div class="grp-h"><h3>${esc(d.label)}${NOTES[d.key] ? `<button class="info" data-info="${d.key}" aria-expanded="false" aria-label="Giải thích ${esc(d.label)}">i</button>` : ''}</h3><button class="link" data-all="${d.key}">Bỏ chọn</button></div>${NOTES[d.key] ? `<p class="gnote" id="gn-${d.key}" hidden>${esc(NOTES[d.key])}</p>` : ''}<div class="chips">` +
       d.values.map((v) => `<button class="chip${d.key === 'operator' ? ' has-logo' : ''}" aria-pressed="true" data-dim="${d.key}" data-val="${esc(v)}" aria-label="${esc(v)}"><i class="dot" style="background:${d.colors[v]}"></i>${d.key === 'operator' ? logo(v) : esc(v)}<em></em></button>`).join('') +
       '</div></div>').join('');
     $('baseSeg').innerHTML = BASES.map((b) => `<button role="radio" aria-checked="${b === curBase}" data-key="${b.key}">${esc(b.label)}</button>`).join('');
@@ -181,6 +183,45 @@
   }
 
   const setChecked = (container, el) => container.querySelectorAll('[role=radio]').forEach((b) => b.setAttribute('aria-checked', b === el));
+
+
+  let suggList = [];
+  const closeSugg = () => { $('sugg').hidden = true; };
+  function suggest() {
+    const raw = $('q').value.trim(), q = fold(raw), box = $('sugg');
+    if (q.length < 2) { closeSugg(); return; }
+    const areas = new Map();
+    const st = [];
+    for (const r of rows) {
+      if (r._a.includes(q) && r.area) {
+        const k = r._a.replace(/^(xa|phuong|thi tran|dac khu)\s+(?=.{3,})/, '');
+        const x = areas.get(k) || { name: r.area, n: 0, k, q: r.area.replace(/^(xã|phường|thị trấn|đặc khu)\s+(?=.{3,})/i, '') };
+        if (/^(xã|phường|thị trấn|đặc khu)\s/i.test(r.area)) x.name = r.area;
+        x.n++; areas.set(k, x);
+      }
+      if (r._n.includes(q) && st.length < 40) st.push(r);
+    }
+    const A = [...areas.values()].sort((x, y) => (y.k.startsWith(q) - x.k.startsWith(q)) || y.n - x.n).slice(0, 4);
+    const S = st.sort((x, y) => (y._n.startsWith(q) - x._n.startsWith(q)) || x.name.localeCompare(y.name)).slice(0, 6);
+    suggList = [...A.map((x) => ({ t: 'a', x })), ...S.map((x) => ({ t: 's', x }))];
+    box.innerHTML = suggList.length
+      ? suggList.map((s, i) => s.t === 'a'
+        ? `<button data-i="${i}" role="option"><i class="sg-i">⌖</i><span>${esc(s.x.name)}</span><em>${fmt(s.x.n)} trạm</em></button>`
+        : `<button data-i="${i}" role="option"><i class="dot" style="background:${opDim.colors[s.x.operator] || '#999'}"></i><span>${esc(s.x.name)}</span><em>${esc(s.x.operator)}</em></button>`).join('')
+      : `<p class="sg-none">Không tìm thấy “${esc(raw)}”. Thử gõ không dấu hoặc ít chữ hơn.</p>`;
+    box.hidden = false;
+  }
+  function pickSuggestion(i) {
+    const s = suggList[i]; if (!s) return;
+    closeSugg();
+    if (window.matchMedia('(max-width:760px)').matches) setSheet(false);
+    if (s.t === 'a') { $('q').value = s.x.q; render(); fit(); }
+    else {
+      $('q').value = ''; render();
+      map.setView([s.x.lat, s.x.lon], Math.max(map.getZoom(), 16), { animate: false });
+      openSite(s.x);
+    }
+  }
 
   function bindUI() {
     $('colorChips').addEventListener('click', (e) => {
@@ -194,6 +235,8 @@
       setChecked($('baseSeg'), b);
     });
     $('groups').addEventListener('click', (e) => {
+      const inf = e.target.closest('[data-info]');
+      if (inf) { const n = $('gn-' + inf.dataset.info); n.hidden = !n.hidden; inf.setAttribute('aria-expanded', !n.hidden); return; }
       const chip = e.target.closest('.chip');
       if (chip) {
         const s = active[chip.dataset.dim];
@@ -213,7 +256,25 @@
       render(); fit();
     });
     let timer;
-    $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 200); });
+    $('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(render, 200); suggest(); });
+    $('q').addEventListener('focus', suggest);
+    $('q').addEventListener('keydown', (e) => {
+      const box = $('sugg'), items = [...box.querySelectorAll('[data-i]')];
+      const cur = items.findIndex((x) => x.classList.contains('on'));
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!items.length) return; e.preventDefault();
+        const n = (cur + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+        items.forEach((x, i) => x.classList.toggle('on', i === n)); items[n].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (cur >= 0) pickSuggestion(+items[cur].dataset.i); else { clearTimeout(timer); render(); closeSugg(); fit(); }
+      } else if (e.key === 'Escape') closeSugg();
+    });
+    $('sugg').addEventListener('mousedown', (e) => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pickSuggestion(+b.dataset.i); } });
+    document.addEventListener('click', (e) => { if (!e.target.closest('.head')) closeSugg(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('q').focus(); }
+    });
     $('fit').addEventListener('click', fit);
     $('csv').addEventListener('click', exportCsv);
     $('sheetBtn').addEventListener('click', () => setSheet(!$('panel').classList.contains('open')));
@@ -398,6 +459,7 @@
   ])
     .then(([data, cfg]) => {
       rows = data;
+      rows.forEach((r) => { r._n = fold(r.name); r._a = fold(r.area); });
       cfg.fields.forEach((f) => { fieldLabels[f.key] = f.label; });
       aiOn = !!cfg.ai;
       buildUI(); bindUI(); bindNear(); render(); fit();

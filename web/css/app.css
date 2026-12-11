@@ -28,7 +28,7 @@ h1,h2,h3,p{margin:0}
 .leaflet-container{font-family:var(--font)}
 #dock{position:fixed;z-index:1000;top:12px;left:12px;bottom:12px;width:var(--dock-w);display:flex;flex-direction:column;gap:8px;pointer-events:none}
 #dock>*{pointer-events:auto}
-.head{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;display:grid;grid-template-columns:36px 1fr auto;column-gap:10px;row-gap:10px;align-items:center}
+.head{position:relative;background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:12px;display:grid;grid-template-columns:36px 1fr auto;column-gap:10px;row-gap:10px;align-items:center}
 .logo{width:36px;height:36px;display:block}
 .title h1{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
 .title p{font-size:12px;color:var(--ink-2);margin-top:1px}
@@ -229,3 +229,17 @@ h1,h2,h3,p{margin:0}
 .aisum-out{margin-top:6px;font-size:13px;line-height:1.5;color:var(--ink);white-space:pre-wrap}
 .aisum-out.bad{color:var(--bad)}
 @media(max-width:760px){.ai{left:8px;right:8px;width:auto;min-width:0;top:64px;bottom:auto}}
+.info{width:17px;height:17px;margin-left:6px;padding:0;border-radius:50%;border:1.5px solid var(--ink-3);background:none;color:var(--ink-3);font:italic 700 11px/1 Georgia,serif;vertical-align:1px}
+.info:hover,.info[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
+.gnote{background:var(--wash);border-radius:8px;padding:7px 10px;margin:0 0 8px;font-size:12px;color:var(--ink-2);line-height:1.45}
+.gnote[hidden]{display:none}
+.sugg{position:absolute;z-index:1200;left:12px;right:12px;top:calc(100% - 4px);background:#fff;border-radius:12px;box-shadow:var(--shadow);padding:6px;max-height:60vh;overflow:auto}
+.sugg[hidden]{display:none}
+.sugg button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px}
+.sugg button:hover,.sugg button.on{background:var(--accent-soft)}
+.sugg span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.sugg em{font-style:normal;font-size:12px;color:var(--ink-3)}
+.sugg .sg-i{color:var(--accent);font-style:normal;width:10px;text-align:center}
+.sugg .dot{width:10px;height:10px;flex:none}
+.sg-none{padding:10px;color:var(--ink-2);font-size:13px}
+@media(max-width:760px){.sugg{left:8px;right:8px}}
