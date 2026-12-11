@@ -16,6 +16,8 @@ from .config import Settings
 from .security import Throttle, check_pw, hash_pw, new_token
 
 ROLES = ("admin", "editor")
+SORTABLE = {"id", "name", "operator", "area", "tech_combo", "height", "vr360", "hidden", "updated_at"}
+BULK_KEYS = {"hidden", "province", "type", "note", "sharing", "vr360"}
 
 
 class Login(BaseModel):
@@ -169,7 +171,7 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
         return {r["key"] for r in con.execute("SELECT key FROM fields WHERE editor=1")}
 
     @app.get("/api/admin/sites")
-    def admin_list(q: str = "", operator: str = "", hidden: str = "", vr: str = "", page: int = 1, size: int = 50, u=Depends(need_user)):
+    def admin_list(q: str = "", operator: str = "", hidden: str = "", vr: str = "", sort: str = "id", dir: str = "asc", page: int = 1, size: int = 50, u=Depends(need_user)):
         size = max(1, min(size, 200))
         where, args = [], []
         if q:
@@ -185,7 +187,9 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
             where.append("vr360=''")
         w = (" WHERE " + " AND ".join(where)) if where else ""
         total = con.execute(f"SELECT COUNT(*) FROM sites{w}", args).fetchone()[0]
-        rows = con.execute(f"SELECT * FROM sites{w} ORDER BY id LIMIT ? OFFSET ?", args + [size, (max(page, 1) - 1) * size]).fetchall()
+        col = sort if sort in SORTABLE else "id"
+        order = f"{col} {'DESC' if dir == 'desc' else 'ASC'}, id ASC"
+        rows = con.execute(f"SELECT * FROM sites{w} ORDER BY {order} LIMIT ? OFFSET ?", args + [size, (max(page, 1) - 1) * size]).fetchall()
         return {"total": total, "page": page, "size": size, "items": [S.row_to_admin(r) for r in rows]}
 
     @app.get("/api/admin/sites/{sid}")
@@ -221,6 +225,33 @@ def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
         dbm.log(con, u["username"], "update", sid, {k: v for k, v in body.items() if k != "extra"} | ({"extra": body["extra"]} if "extra" in body else {}))
         con.commit()
         return res
+
+    @app.post("/api/admin/sites/bulk")
+    def admin_bulk(body: dict, u=Depends(need_user)):
+        ids = body.get("ids")
+        patch = body.get("patch")
+        if not isinstance(ids, list) or not ids or len(ids) > 500 or not all(isinstance(i, int) for i in ids):
+            raise HTTPException(422, "Cần chọn từ 1 đến 500 trạm")
+        if not isinstance(patch, dict) or not patch:
+            raise HTTPException(422, "Chưa có thay đổi nào")
+        allowed = BULK_KEYS if u["role"] == "admin" else (BULK_KEYS & editor_fields())
+        bad = [k for k in patch if k not in allowed]
+        if bad:
+            raise HTTPException(403, f"Không được sửa hàng loạt: {', '.join(bad)}")
+        n = 0
+        try:
+            for sid in ids:
+                try:
+                    S.update_site(con, sid, patch, audit_user(u))
+                    n += 1
+                except KeyError:
+                    pass
+        except (S.Invalid, ValueError, TypeError) as e:
+            con.rollback()
+            raise HTTPException(422, str(e))
+        dbm.log(con, u["username"], "bulk_update", None, {"so_tram": n, "patch": patch})
+        con.commit()
+        return {"updated": n}
 
     @app.delete("/api/admin/sites/{sid}")
     def admin_delete(sid: int, u=Depends(need_admin)):

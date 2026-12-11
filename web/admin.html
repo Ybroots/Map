@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Quản trị trạm sóng</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/admin.css">
 </head>
 <body>
@@ -41,7 +42,15 @@
         <a class="btn sm" id="exp" href="/api/admin/export.csv" hidden>Xuất CSV</a>
         <button class="btn primary sm" id="addSite" hidden>Thêm trạm</button>
       </div>
-      <table><thead><tr><th>ID</th><th>Tên trạm</th><th>Nhà mạng</th><th>Xã, phường</th><th>Công nghệ</th><th class="num">Cao (m)</th><th>VR 360</th><th>Hiển thị</th></tr></thead><tbody id="sbody"></tbody></table>
+      <div class="bulk" id="bulk" hidden>
+        <b id="bulkN"></b>
+        <select id="bulkField" aria-label="Trường cần đặt"></select>
+        <span id="bulkVal"></span>
+        <button class="btn primary sm" id="bulkGo">Áp dụng</button>
+        <button class="btn sm" id="bulkClear">Bỏ chọn</button>
+      </div>
+      <table><thead><tr><th class="ck"><input type="checkbox" id="selAll" aria-label="Chọn tất cả trên trang"></th>
+        <th data-s="id">ID</th><th data-s="name">Tên trạm</th><th data-s="operator">Nhà mạng</th><th data-s="area">Xã, phường</th><th data-s="tech_combo">Công nghệ</th><th class="num" data-s="height">Cao (m)</th><th data-s="vr360">VR 360</th><th data-s="hidden">Hiển thị</th></tr></thead><tbody id="sbody"></tbody></table>
       <div class="pager"><span id="pinfo"></span><button class="btn sm" id="prev">Trước</button><button class="btn sm" id="next">Sau</button></div>
     </section>
 
@@ -93,6 +102,7 @@
     </section>
   </main>
 </div>
+<script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/admin.js"></script>
 </body>
 </html>

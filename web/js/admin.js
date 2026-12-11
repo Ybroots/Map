@@ -7,7 +7,8 @@
   const TYPES = ['Macro', 'RRU / CRAN / Remote', 'Small cell / Femto', 'In-building', 'Khác (tổng hợp…)', 'Chưa phân loại'];
   const TECH = ['2G', '3G', '4G', '5G'];
   const SIZE = 50;
-  let me = null, fields = [], page = 1, total = 0, tab = 'sites';
+  let me = null, fields = [], page = 1, total = 0, tab = 'sites', sortKey = 'id', sortDir = 'asc';
+  const sel = new Set();
 
   async function api(path, opt = {}) {
     const o = { credentials: 'same-origin', headers: { 'x-requested-with': 'fetch' }, ...opt };
@@ -54,24 +55,72 @@
 
   // ---------- trạm ----------
   async function loadSites() {
-    const qs = new URLSearchParams({ q: $('sq').value.trim(), operator: $('sop').value, vr: $('svr').value, hidden: $('shid').value, page, size: SIZE });
+    const qs = new URLSearchParams({ q: $('sq').value.trim(), operator: $('sop').value, vr: $('svr').value, hidden: $('shid').value, sort: sortKey, dir: sortDir, page, size: SIZE });
     const [res, st] = await Promise.all([api('/api/admin/sites?' + qs), api('/api/admin/stats')]);
     total = res.total;
     $('stats').innerHTML = [['Tổng trạm', st.sites], ['Có VR 360', st.vr360], ['Đang ẩn', st.hidden], ...Object.entries(st.by_operator)]
       .map(([l, n]) => `<div class="stat"><b>${n.toLocaleString('vi-VN')}</b><span>${esc(l)}</span></div>`).join('');
     $('sbody').innerHTML = res.items.length ? res.items.map((s) =>
-      `<tr class="row" data-id="${s.id}"><td>${s.id}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.operator)}</td><td>${esc(s.area)}</td><td>${esc(s.tech_combo)}</td><td class="num">${s.height || ''}</td>` +
+      `<tr class="row" data-id="${s.id}"><td class="ck"><input type="checkbox" data-ck aria-label="Chọn trạm ${s.id}"${sel.has(s.id) ? ' checked' : ''}></td><td>${s.id}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.operator)}</td><td>${esc(s.area)}</td><td>${esc(s.tech_combo)}</td><td class="num">${s.height || ''}</td>` +
       `<td>${s.vr360 ? '<span class="tag ok">Có</span>' : '<span class="tag">Chưa</span>'}</td><td>${s.hidden ? '<span class="tag off">Ẩn</span>' : '<span class="tag">Hiện</span>'}</td></tr>`).join('')
-      : '<tr><td colspan="8" class="empty">Không có trạm nào khớp.</td></tr>';
+      : '<tr><td colspan="9" class="empty">Không có trạm nào khớp.</td></tr>';
     const pages = Math.max(1, Math.ceil(total / SIZE));
     $('pinfo').textContent = `${total.toLocaleString('vi-VN')} trạm · trang ${page}/${pages}`;
     $('prev').disabled = page <= 1; $('next').disabled = page >= pages;
+    document.querySelectorAll('th[data-s]').forEach((th) => th.setAttribute('aria-sort', th.dataset.s === sortKey ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'));
+    syncBulk(res.items);
   }
   let t0; const refilter = () => { clearTimeout(t0); t0 = setTimeout(() => { page = 1; loadSites().catch((e) => toast(e.message, true)); }, 250); };
   ['sq', 'sop', 'svr', 'shid'].forEach((id) => $(id).addEventListener(id === 'sq' ? 'input' : 'change', refilter));
   $('prev').addEventListener('click', () => { page--; loadSites(); });
   $('next').addEventListener('click', () => { page++; loadSites(); });
-  $('sbody').addEventListener('click', guard(async (e) => { const tr = e.target.closest('tr.row'); if (tr) openEditor(await api('/api/admin/sites/' + tr.dataset.id)); }));
+  $('sbody').addEventListener('click', guard(async (e) => {
+    const tr = e.target.closest('tr.row'); if (!tr) return;
+    if (e.target.closest('.ck')) {
+      const id = +tr.dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); syncBulk(); return;
+    }
+    openEditor(await api('/api/admin/sites/' + tr.dataset.id));
+  }));
+  document.querySelector('#v-sites thead').addEventListener('click', (e) => {
+    const th = e.target.closest('th[data-s]'); if (!th) return;
+    sortDir = sortKey === th.dataset.s && sortDir === 'asc' ? 'desc' : 'asc'; sortKey = th.dataset.s; page = 1; loadSites().catch((err) => toast(err.message, true));
+  });
+  $('selAll').addEventListener('change', (e) => {
+    document.querySelectorAll('#sbody [data-ck]').forEach((c) => { c.checked = e.target.checked; const id = +c.closest('tr').dataset.id; e.target.checked ? sel.add(id) : sel.delete(id); });
+    syncBulk();
+  });
+
+  const BULK = [
+    ['hidden', 'Hiển thị', 'sel', [['0', 'Hiện trên bản đồ'], ['1', 'Ẩn khỏi bản đồ']], false],
+    ['province', 'Tỉnh cũ', 'sel', PROVS.map((x) => [x, x]), false],
+    ['type', 'Loại trạm', 'sel', TYPES.map((x) => [x, x]), false],
+    ['note', 'Ghi chú', 'txt', null, true],
+    ['sharing', 'Dùng chung (khai báo)', 'txt', null, true],
+    ['vr360', 'VR 360', 'txt', null, true],
+  ];
+  function syncBulk(items) {
+    if (items) { const ids = items.map((s) => s.id); $('selAll').checked = ids.length > 0 && ids.every((i) => sel.has(i)); }
+    $('bulk').hidden = !sel.size;
+    $('bulkN').textContent = `Đã chọn ${sel.size} trạm`;
+    const admin = me.role === 'admin', allowed = new Set(fields.filter((f) => admin || f.editor).map((f) => f.key));
+    const opts = BULK.filter(([k, , , , ed]) => (admin ? true : ed && allowed.has(k)));
+    const cur = $('bulkField').value;
+    $('bulkField').innerHTML = opts.map(([k, l]) => `<option value="${k}">${l}</option>`).join('');
+    if (cur && opts.some((o) => o[0] === cur)) $('bulkField').value = cur;
+    drawBulkVal();
+  }
+  function drawBulkVal() {
+    const b = BULK.find((x) => x[0] === $('bulkField').value); if (!b) { $('bulkVal').innerHTML = ''; return; }
+    $('bulkVal').innerHTML = b[2] === 'sel' ? `<select id="bulkV" aria-label="Giá trị">${b[3].map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>` : `<input type="text" id="bulkV" aria-label="Giá trị" placeholder="Để trống để xóa nội dung" maxlength="300">`;
+  }
+  $('bulkField').addEventListener('change', drawBulkVal);
+  $('bulkClear').addEventListener('click', () => { sel.clear(); document.querySelectorAll('#sbody [data-ck]').forEach((c) => { c.checked = false; }); $('selAll').checked = false; syncBulk(); });
+  $('bulkGo').addEventListener('click', guard(async () => {
+    const k = $('bulkField').value, v = $('bulkV').value;
+    if (!confirm(`Đặt “${BULK.find((x) => x[0] === k)[1]}” cho ${sel.size} trạm?`)) return;
+    const r = await api('/api/admin/sites/bulk', { method: 'POST', body: { ids: [...sel], patch: { [k]: k === 'hidden' ? v === '1' : v } } });
+    toast(`Đã cập nhật ${r.updated} trạm`); sel.clear(); await loadSites();
+  }));
   $('addSite').addEventListener('click', () => openEditor(null));
 
   const FIELD_HTML = {
@@ -113,6 +162,7 @@
     bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
     bg.querySelector('[data-x]').onclick = close;
     bg.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    if (admin && window.L) miniMap(bg, site);
     bg.querySelector('input,select,textarea')?.focus();
     const del = bg.querySelector('[data-del]');
     if (del) del.onclick = guard(async () => { if (!confirm(`Xóa vĩnh viễn trạm ${site.name}?`)) return; await api('/api/admin/sites/' + site.id, { method: 'DELETE' }); close(); toast('Đã xóa'); loadSites(); });
@@ -138,6 +188,26 @@
         close(); toast('Đã lưu'); loadSites();
       } catch (err) { $('edErr').textContent = err.message; }
     });
+  }
+
+  function miniMap(bg, site) {
+    const latI = bg.querySelector('input[name=lat]'), lonI = bg.querySelector('input[name=lon]');
+    if (!latI || !lonI) return;
+    const box = document.createElement('div'); box.id = 'miniMap';
+    const hint = document.createElement('p'); hint.className = 'mm-hint'; hint.textContent = 'Kéo ghim hoặc bấm lên bản đồ để đặt lại vị trí.';
+    lonI.closest('label').after(box, hint);
+    const lat = parseFloat(latI.value) || 11.94, lon = parseFloat(lonI.value) || 108.44;
+    const m = L.map(box, { zoomControl: true, attributionControl: false }).setView([lat, lon], latI.value ? 16 : 9);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(m);
+    const mk = L.marker([lat, lon], { draggable: true }).addTo(m);
+    const set = (ll) => { latI.value = ll.lat.toFixed(6); lonI.value = ll.lng.toFixed(6); };
+    mk.on('dragend', () => set(mk.getLatLng()));
+    m.on('click', (e) => { mk.setLatLng(e.latlng); set(e.latlng); });
+    const fromInputs = () => { const la = parseFloat(latI.value), lo = parseFloat(lonI.value); if (isFinite(la) && isFinite(lo)) { mk.setLatLng([la, lo]); m.panTo([la, lo]); } };
+    latI.addEventListener('change', fromInputs); lonI.addEventListener('change', fromInputs);
+    setTimeout(() => m.invalidateSize(), 50);
+    const mo = new MutationObserver(() => { if (!document.body.contains(bg)) { m.remove(); mo.disconnect(); } });
+    mo.observe(document.body, { childList: true });
   }
 
   // ---------- VR 360 ----------

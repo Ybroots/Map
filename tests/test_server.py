@@ -156,3 +156,21 @@ def test_list_filters_and_paging(client):
     r = client.get("/api/admin/sites?operator=Viettel").json()
     assert r["total"] == 1
     assert client.get("/api/admin/sites?q=S&size=2").json()["items"].__len__() == 2
+
+
+def test_sort_and_bulk(client):
+    login(client)
+    names = [x["name"] for x in client.get("/api/admin/sites?sort=name&dir=desc").json()["items"]]
+    assert names == sorted(names, reverse=True)
+    assert client.get("/api/admin/sites?sort=pw;drop").status_code == 200
+    r = client.post("/api/admin/sites/bulk", json={"ids": [1, 2, 99], "patch": {"hidden": True, "type": "Macro"}}, headers=H)
+    assert r.json() == {"updated": 2}
+    assert {s["id"] for s in client.get("/api/sites").json()} == {3}
+    assert client.post("/api/admin/sites/bulk", json={"ids": [1], "patch": {"lat": 11.0}}, headers=H).status_code == 403
+    assert client.post("/api/admin/sites/bulk", json={"ids": [], "patch": {"hidden": 1}}, headers=H).status_code == 422
+    assert client.post("/api/admin/sites/bulk", json={"ids": [3], "patch": {"vr360": "ftp://x"}}, headers=H).status_code == 422
+    client.post("/api/admin/users", json={"username": "bt", "password": "matkhau-bt-1", "role": "editor"}, headers=H)
+    client.post("/api/auth/logout", headers=H)
+    login(client, "bt", "matkhau-bt-1")
+    assert client.post("/api/admin/sites/bulk", json={"ids": [3], "patch": {"note": "ok"}}, headers=H).json() == {"updated": 1}
+    assert client.post("/api/admin/sites/bulk", json={"ids": [3], "patch": {"hidden": False}}, headers=H).status_code == 403

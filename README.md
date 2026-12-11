@@ -26,7 +26,7 @@ Lần chạy đầu, máy chủ nạp `web/data/sites.json` vào cơ sở dữ l
 ## Quản trị (`/admin`)
 
 - **Vai trò**: quản trị viên sửa mọi thứ; biên tập viên chỉ sửa các trường được bật "Biên tập viên sửa" (mặc định VR 360, ghi chú, dùng chung).
-- **Trạm**: tìm, lọc, thêm, sửa, xóa, ẩn khỏi bản đồ. Công nghệ, nhóm độ cao và "dùng chung vị trí" được tính lại khi sửa.
+- **Trạm**: tìm, lọc, sắp xếp theo cột, thêm, sửa, xóa, ẩn khỏi bản đồ. Tích chọn nhiều trạm để đặt hàng loạt hiển thị, tỉnh cũ, loại trạm, ghi chú, dùng chung hoặc VR 360 (tối đa 500 trạm một lần). Khi sửa trạm, kéo ghim trên bản đồ nhỏ để đặt lại tọa độ. Công nghệ, nhóm độ cao và "dùng chung vị trí" được tính lại khi sửa.
 - **VR 360**: trường `vr360` là đường link `http(s)`. Nhập từng trạm hoặc dán hàng loạt ở tab "Nhập VR 360" (mỗi dòng `mã trạm, link`). Trạm có VR 360 hiện huy hiệu mắt trên bản đồ và nút "Xem VR 360" mở khung nhúng. Nếu trang VR chặn nhúng khung, dùng liên kết "Mở tab mới" trong cửa sổ đó.
 - **Trường dữ liệu**: bật/tắt công khai từng trường (trường ẩn không có trong API công khai, popup, bộ lọc), đổi nhãn, thêm hoặc xóa trường bổ sung. Trường gốc chỉ ẩn được, không xóa.
 - **Tài khoản** và **nhật ký** thao tác (ai sửa gì, lúc nào) chỉ dành cho quản trị viên.
