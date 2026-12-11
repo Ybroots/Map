@@ -20,7 +20,7 @@
     </svg>
     <div class="title">
       <h1>Trạm sóng Lâm Đồng</h1>
-      <p id="srcinfo">Đang tải dữ liệu…</p>
+      <p id="srcinfo"></p>
     </div>
     <label class="search">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -47,18 +47,8 @@
           </button>
         </div>
         <div class="field">
-          <span class="lbl" id="radLbl">Bán kính</span>
-          <div class="seg" id="radiusSeg" role="radiogroup" aria-labelledby="radLbl"></div>
+          <div class="seg" id="radiusSeg" role="radiogroup" aria-label="Bán kính tìm kiếm"></div>
         </div>
-        <details class="more">
-          <summary>Nhập tọa độ hoặc thử nhanh</summary>
-          <div class="coord">
-            <input type="text" id="coord" placeholder="vĩ độ, kinh độ" aria-label="Tọa độ: vĩ độ, kinh độ" inputmode="decimal">
-            <button class="btn" id="coordGo" title="Ví dụ: 11.94, 108.44">Xem</button>
-          </div>
-          <div class="chips quick" id="quick" aria-label="Thử nhanh quanh trung tâm"></div>
-        </details>
-        <label class="check"><input type="checkbox" id="onlyFiltered"><span>Chỉ tính các trạm đang lọc</span></label>
         <p class="msg" id="nearMsg" role="status" hidden></p>
         <div class="res" id="nearRes" aria-live="polite"></div>
       </section>
@@ -72,17 +62,6 @@
         </div>
       </section>
 
-      <section class="sec notes">
-        <details>
-          <summary>Lưu ý về dữ liệu</summary>
-          <ul>
-            <li>Cờ công nghệ (2G, 3G, 4G, 5G) chỉ đầy đủ cho Lâm Đồng cũ. Ở Bình Thuận cũ và Đắk Nông cũ, dữ liệu gốc thiếu hoặc ghi mặc định 3G, nên lọc theo công nghệ ở hai vùng này chưa phản ánh thực tế.</li>
-            <li>Loại trạm gần như chỉ có ở Bình Thuận cũ; phần còn lại ở nhóm “Chưa phân loại”.</li>
-            <li>“Tỉnh cũ” được suy ra từ vị trí theo mã trạm Viettel (LDG, BTN, DCN). Trạm sát ranh giới có thể bị gán nhầm.</li>
-            <li>“Dùng chung vị trí” nghĩa là có trạm của nhà mạng khác trong bán kính 50 m. Mỗi dòng dữ liệu là một trạm của một nhà mạng, nên một cột dùng chung bởi 3 nhà mạng được đếm là 3 trạm.</li>
-          </ul>
-        </details>
-      </section>
     </div>
   </aside>
 </div>

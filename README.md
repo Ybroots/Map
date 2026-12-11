@@ -40,9 +40,8 @@ Logo các nhà mạng nằm trong `web/img/logos/` (đã cắt viền trắng); 
 Khung "Quanh bạn" ở đầu bảng điều khiển (trên điện thoại có thêm nút định vị tròn luôn hiện):
 
 - **Định vị tôi**: dùng định vị của trình duyệt (trình duyệt sẽ hỏi quyền). Máy tính thường định vị theo Wi-Fi/IP nên có thể lệch vài trăm mét đến vài km; điện thoại có GPS chính xác hơn.
-- **Chọn điểm trên bản đồ** hoặc **nhập tọa độ** (ví dụ `11.94, 108.44`): dùng khi không định vị được hoặc muốn xem một nơi khác.
-- Chọn bán kính 1–20 km (mặc định 5 km). Kết quả: số trạm, số vị trí cột xấp xỉ, thống kê theo nhà mạng và loại trạm, 8 trạm gần nhất (bấm để xem chi tiết).
-- Tùy chọn "Chỉ tính các trạm đang lọc" để đếm theo bộ lọc hiện tại.
+- **Chọn trên bản đồ**: bấm một điểm bất kỳ; dùng khi không định vị được hoặc muốn xem một nơi khác.
+- Chọn bán kính 1–20 km (mặc định 5 km). Kết quả: số trạm, thống kê theo nhà mạng và loại trạm, 8 trạm gần nhất (bấm để xem chi tiết). Số đếm theo bộ lọc đang chọn.
 
 Vị trí chỉ được xử lý trong trình duyệt, không gửi đi đâu. Định vị yêu cầu mở trang qua `localhost` hoặc HTTPS. Mỗi dòng dữ liệu là một trạm của một nhà mạng, nên một cột dùng chung bởi 3 nhà mạng được đếm là 3 trạm.
 

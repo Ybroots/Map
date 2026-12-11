@@ -1,5 +1,3 @@
-// Bản đồ trạm sóng Lâm Đồng. Đọc data/sites.json (do pipeline/build_data.py tạo),
-// lọc và tô màu theo danh mục, đếm trạm quanh một vị trí. Vị trí chỉ xử lý trong trình duyệt.
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -7,13 +5,7 @@
   const fmt = (n) => n.toLocaleString('vi-VN');
   const FALLBACK = ['#e1251b', '#0a6fd6', '#1f9e5a', '#f28c00', '#7b3fbf', '#00a6a6', '#c2185b', '#8d6e63'];
   const RADII = [1, 2, 3, 5, 10, 20];
-  const QUICK = [
-    { n: 'Đà Lạt', lat: 11.944, lon: 108.442 },
-    { n: 'Phan Thiết', lat: 10.9289, lon: 108.1021 },
-    { n: 'Gia Nghĩa', lat: 11.9969, lon: 107.6877 },
-  ];
 
-  // Mỗi danh mục: key, nhãn, thứ tự, màu, hàm lấy giá trị.
   const DIMS = [
     { key: 'operator', label: 'Nhà mạng', order: ['Viettel', 'VinaPhone', 'MobiFone', 'Vietnamobile', 'Gtel'],
       colors: { Viettel: '#e1251b', VinaPhone: '#0a6fd6', MobiFone: '#1f9e5a', Vietnamobile: '#f28c00', Gtel: '#7b3fbf' } },
@@ -30,23 +22,21 @@
   ];
   DIMS.forEach((d) => { d.get = d.get || ((r) => r[d.key] || 'Không rõ'); });
   const opDim = DIMS[0];
-  // Logo từng nhà mạng (web/img/logos). alt là tên nhà mạng khi logo đứng một mình.
   const LOGO = { Viettel: 'viettel', VinaPhone: 'vinaphone', MobiFone: 'mobifone', Vietnamobile: 'vietnamobile', Gtel: 'gtel' };
   const logo = (op, cls = '') => (LOGO[op] ? `<img class="oplogo ${cls}${op === 'Vietnamobile' ? ' tall' : op === 'Gtel' ? ' semi' : ''}" src="img/logos/${LOGO[op]}.png" alt="${esc(op)}" title="${esc(op)}" loading="lazy">` : '');
   const typeDim = DIMS[2];
 
   let rows = [];
   let shown = [];
-  let marks = [];            // [{ r, m }] các điểm đang vẽ
-  let here = null;           // { lat, lon, acc }
-  let inside = [];           // [{ r, d }] trạm trong bán kính, gần trước
-  let insideSet = null;      // Set các trạm trong bán kính (hoặc null khi chưa chọn vị trí)
+  let marks = [];
+  let here = null;
+  let inside = [];
+  let insideSet = null;
   let radiusKm = 5;
   let picking = false;
   let colorKey = 'operator';
   const active = {};
 
-  // ---------- bản đồ ----------
   const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView([11.6, 108.0], 8);
   L.control.zoom({ position: 'topright', zoomInTitle: 'Phóng to', zoomOutTitle: 'Thu nhỏ' }).addTo(map);
   const BASES = [
@@ -69,7 +59,6 @@
   const restyle = () => { const cd = colorDim(); marks.forEach(({ r, m }) => m.setStyle(styleFor(r, cd))); };
   map.on('zoomend', restyle);
 
-  // ---------- popup ----------
   function popup(r) {
     const tech = ['2G', '3G', '4G', '5G'].filter((_, i) => r.flags[i] === '1').join(', ') || 'Không có';
     const dd = (k, v) => (v === '' || v == null ? '' : `<dt>${k}</dt><dd>${esc(v)}</dd>`);
@@ -82,7 +71,6 @@
       `</dl><a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">Mở trong Google Maps</a></div>`;
   }
 
-  // ---------- lọc và vẽ ----------
   function passes(r, skipKey) {
     for (const d of DIMS) if (d.key !== skipKey && !active[d.key].has(d.get(r))) return false;
     const q = $('q').value.trim().toLowerCase();
@@ -95,7 +83,6 @@
     shown = rows.filter((r) => passes(r));
     const freq = {};
     shown.forEach((r) => { const v = cd.get(r); freq[v] = (freq[v] || 0) + 1; });
-    // nhóm đông vẽ trước, nhóm hiếm vẽ sau cùng để nổi lên trên
     marks = [...shown].sort((a, b) => freq[cd.get(b)] - freq[cd.get(a)]).map((r) => {
       const m = L.circleMarker([r.lat, r.lon], { renderer, ...styleFor(r, cd) });
       m.bindPopup(() => popup(r), { maxWidth: 300 }).bindTooltip(r.name, { direction: 'top', offset: [0, -4] }).addTo(layer);
@@ -104,9 +91,9 @@
     $('legend').innerHTML = `<h4>${esc(cd.label)}</h4>` +
       cd.values.filter((v) => active[cd.key].has(v)).map((v) => `<div><i class="dot" style="background:${cd.colors[v]}"></i>${cd.key === 'operator' ? logo(v) : esc(v)}<span>${fmt(freq[v] || 0)}</span></div>`).join('');
     $('sheetSum').textContent = `${fmt(shown.length)} trạm đang hiển thị`;
-    $('srcinfo').textContent = shown.length === rows.length ? `${fmt(rows.length)} trạm có tọa độ hợp lệ` : `${fmt(shown.length)} trong ${fmt(rows.length)} trạm`;
+    $('srcinfo').textContent = shown.length === rows.length ? `${fmt(rows.length)} trạm` : `${fmt(shown.length)} trong ${fmt(rows.length)} trạm`;
     updateCounts();
-    if (here && $('onlyFiltered').checked) updateNear(false);
+    if (here) updateNear(false);
   }
 
   function updateCounts() {
@@ -122,7 +109,6 @@
     });
   }
 
-  // ---------- dựng giao diện ----------
   function buildUI() {
     DIMS.forEach((d) => {
       const present = new Set(rows.map(d.get));
@@ -137,7 +123,6 @@
       '</div></div>').join('');
     $('baseSeg').innerHTML = BASES.map((b) => `<button role="radio" aria-checked="${b === curBase}" data-key="${b.key}">${esc(b.label)}</button>`).join('');
     $('radiusSeg').innerHTML = RADII.map((k) => `<button role="radio" aria-checked="${k === radiusKm}" data-km="${k}">${k} km</button>`).join('');
-    $('quick').innerHTML = QUICK.map((q, i) => `<button class="chip" data-q="${i}">${esc(q.n)}</button>`).join('');
   }
 
   const setChecked = (container, el) => container.querySelectorAll('[role=radio]').forEach((b) => b.setAttribute('aria-checked', b === el));
@@ -193,9 +178,8 @@
     a.click();
   }
 
-  // ---------- Quanh bạn ----------
   const toRad = (x) => (x * Math.PI) / 180;
-  const dist = (aLat, aLon, bLat, bLon) => { // km, haversine
+  const dist = (aLat, aLon, bLat, bLon) => {
     const dLat = toRad(bLat - aLat), dLon = toRad(bLon - aLon);
     const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2;
     return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
@@ -203,15 +187,13 @@
   const nearMsg = (text, bad) => { const m = $('nearMsg'); m.hidden = !text; m.textContent = text || ''; m.classList.toggle('bad', !!bad); };
   const countBy = (list, fn) => { const c = {}; list.forEach((r) => { const v = fn(r); c[v] = (c[v] || 0) + 1; }); return c; };
 
-  function renderEmpty() {
-    $('nearRes').innerHTML = '<p class="empty">Bấm “Định vị tôi”, chọn một điểm trên bản đồ hoặc nhập tọa độ để xem có bao nhiêu trạm quanh đó.</p>';
-  }
+  const renderEmpty = () => { $('nearRes').innerHTML = ''; };
 
   function updateNear(fly) {
     nearLayer.clearLayers();
     $('nearClear').hidden = !here;
     if (!here) { insideSet = null; inside = []; restyle(); renderEmpty(); return; }
-    const pool = $('onlyFiltered').checked ? shown : rows;
+    const pool = shown;
     const all = pool.map((r) => ({ r, d: dist(here.lat, here.lon, r.lat, r.lon) })).sort((a, b) => a.d - b.d);
     inside = all.filter((x) => x.d <= radiusKm);
     insideSet = new Set(inside.map((x) => x.r));
@@ -230,7 +212,6 @@
       map.fitBounds(L.latLng(c).toBounds(radiusKm * 2000), pad);
     }
 
-    const poles = new Set(inside.map((x) => `${Math.round(x.r.lat * 2000)}|${Math.round(x.r.lon * 2000)}`)).size;
     const byOp = countBy(inside.map((x) => x.r), (r) => r.operator);
     const byType = countBy(inside.map((x) => x.r), (r) => r.type);
     const total = inside.length;
@@ -239,7 +220,7 @@
       const ops = opDim.values.filter((v) => byOp[v]);
       html = `<div class="hero"><svg class="rings pop-in" viewBox="0 0 92 92" aria-hidden="true">` +
         `<circle class="r" cx="46" cy="46" r="43" stroke-width="1.5" stroke-dasharray="4 4"/><circle class="r" cx="46" cy="46" r="29" stroke-width="1.5" opacity=".6"/><circle class="r" cx="46" cy="46" r="15" stroke-width="1.5" opacity=".35"/><circle cx="46" cy="46" r="4.5" fill="#0a6e78"/></svg>` +
-        `<div><div class="num">${fmt(total)}</div><div class="cap">trạm trong bán kính ${radiusKm} km</div><div class="cap2">khoảng ${fmt(poles)} vị trí cột, trạm cách nhau dưới 50 m tính chung</div></div></div>` +
+        `<div><div class="num">${fmt(total)}</div><div class="cap">trạm trong bán kính ${radiusKm} km</div></div></div>` +
         `<div class="stack" role="img" aria-label="Tỷ lệ trạm theo nhà mạng">${ops.map((v) => `<i style="width:${(byOp[v] / total) * 100}%;background:${opDim.colors[v]}" title="${esc(v)}"></i>`).join('')}</div>` +
         `<ul class="ops">${ops.map((v) => `<li><i class="dot" style="background:${opDim.colors[v]}"></i><span class="opn">${logo(v, 'md')}</span><span class="n">${fmt(byOp[v])}</span><span class="p">${Math.round((byOp[v] / total) * 100)}%</span></li>`).join('')}</ul>` +
         `<h3 class="sub3">Loại trạm</h3><p class="types">${typeDim.values.filter((v) => byType[v]).map((v) => `${esc(v)} ${fmt(byType[v])}`).join(', ')}</p>` +
@@ -250,7 +231,7 @@
         (all.length ? `<p class="types" style="margin-top:12px">Trạm gần nhất là ${esc(all[0].r.name)} (${esc(all[0].r.operator)}), cách ${all[0].d.toFixed(1)} km. Thử chọn bán kính lớn hơn.</p>` : '');
     }
     $('nearRes').innerHTML = html;
-    nearMsg(all.length && all[0].d > 30 ? 'Vị trí này nằm xa vùng có dữ liệu. Dữ liệu chỉ gồm trạm của tỉnh Lâm Đồng sau sáp nhập.' : '', false);
+    nearMsg(all.length && all[0].d > 30 ? 'Vị trí này nằm ngoài vùng có dữ liệu.' : '', false);
   }
 
   function setHere(lat, lon, acc, fly = true) {
@@ -273,19 +254,18 @@
       if (window.matchMedia('(max-width:760px)').matches) setSheet(false);
     });
     $('nearClear').addEventListener('click', () => { here = null; nearMsg(''); updateNear(false); });
-    $('onlyFiltered').addEventListener('change', () => updateNear(false));
 
     $('fab').addEventListener('click', () => $('locate').click());
     $('locate').addEventListener('click', () => {
-      if (!navigator.geolocation) { nearMsg('Trình duyệt này không hỗ trợ định vị. Hãy chọn một điểm trên bản đồ.', true); return; }
-      nearMsg('Đang xác định vị trí. Hãy cho phép trình duyệt truy cập vị trí của bạn.');
+      if (!navigator.geolocation) { nearMsg('Trình duyệt không hỗ trợ định vị.', true); return; }
+      nearMsg('Đang xác định vị trí…');
       navigator.geolocation.getCurrentPosition(
         (p) => {
           setHere(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
-          if (p.coords.accuracy > 1000) nearMsg(`Độ chính xác thấp (sai số khoảng ${Math.round(p.coords.accuracy)} m). Máy tính thường định vị theo Wi-Fi hoặc IP nên có thể lệch nhiều. Dùng “Chọn trên bản đồ” nếu cần chính xác.`);
+          if (p.coords.accuracy > 1000) nearMsg(`Sai số định vị khoảng ${Math.round(p.coords.accuracy)} m. Dùng “Chọn trên bản đồ” nếu cần chính xác.`);
         },
         (err) => {
-          const m = { 1: 'Bạn đã từ chối quyền vị trí. Bấm biểu tượng ổ khóa cạnh địa chỉ trang, cho phép “Vị trí” rồi thử lại.', 2: 'Không xác định được vị trí. Hãy bật dịch vụ định vị của thiết bị, hoặc chọn một điểm trên bản đồ.', 3: 'Hết thời gian chờ định vị. Hãy thử lại.' };
+          const m = { 1: 'Bạn đã từ chối quyền vị trí. Hãy cho phép “Vị trí” trong trình duyệt rồi thử lại.', 2: 'Không xác định được vị trí. Hãy chọn một điểm trên bản đồ.', 3: 'Hết thời gian chờ. Hãy thử lại.' };
           nearMsg(m[err.code] || 'Không định vị được.', true);
         },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
@@ -300,19 +280,8 @@
     };
     $('pick').addEventListener('click', () => setPicking(!picking));
     map.on('click', (e) => { if (picking) { setPicking(false); setHere(e.latlng.lat, e.latlng.lng, null); } });
-
-    const goCoord = () => {
-      const m = $('coord').value.match(/-?\d+(?:[.,]\d+)?/g);
-      const [lat, lon] = (m || []).map((s) => parseFloat(s.replace(',', '.')));
-      if (m && m.length === 2 && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) setHere(lat, lon, null);
-      else nearMsg('Nhập đúng dạng “vĩ độ, kinh độ”, ví dụ 11.94, 108.44 (dùng dấu chấm cho số thập phân).', true);
-    };
-    $('coordGo').addEventListener('click', goCoord);
-    $('coord').addEventListener('keydown', (e) => { if (e.key === 'Enter') goCoord(); });
-    $('quick').addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) { const q = QUICK[+b.dataset.q]; setHere(q.lat, q.lon, null); } });
   }
 
-  // ---------- khởi động ----------
   renderEmpty();
   fetch('data/sites.json')
     .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
