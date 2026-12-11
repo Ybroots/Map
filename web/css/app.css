@@ -189,3 +189,6 @@ h1,h2,h3,p{margin:0}
 .vr-x:hover{background:rgba(255,255,255,.22)}
 .vr iframe{flex:1;border:0;width:100%;background:#000}
 .vr[hidden]{display:none}
+.leaflet-container.over-site{cursor:pointer}
+.site-tip{background:var(--ink);color:#fff;border:0;border-radius:8px;padding:5px 9px;font:600 12px var(--font);box-shadow:0 4px 14px rgba(16,41,58,.35)}
+.site-tip:before{border-top-color:var(--ink)!important}

@@ -31,7 +31,6 @@
   let rows = [];
   let fieldLabels = {};
   let shown = [];
-  let marks = [];
   let here = null;
   let inside = [];
   let insideSet = null;
@@ -41,6 +40,7 @@
   const active = {};
 
   const map = L.map('map', { preferCanvas: true, zoomControl: false }).setView([11.6, 108.0], 8);
+  window.siteMap = map;
   L.control.zoom({ position: 'topright', zoomInTitle: 'Phóng to', zoomOutTitle: 'Thu nhỏ' }).addTo(map);
   const BASES = [
     { key: 'sat', label: 'Vệ tinh', layer: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Esri World Imagery' }) },
@@ -49,18 +49,11 @@
   ];
   let curBase = BASES[0];
   curBase.layer.addTo(map);
-  const renderer = L.canvas({ padding: 0.3 });
-  const layer = L.layerGroup().addTo(map);
+  const sites = new SiteRenderer().addTo(map);
   const nearLayer = L.layerGroup().addTo(map);
-
-  const dotSize = () => { const z = map.getZoom(); return z <= 8 ? 3.5 : z <= 10 ? 4.5 : z <= 12 ? 6 : 8; };
-  const styleFor = (r, cd) => {
-    const inn = !insideSet || insideSet.has(r);
-    return { radius: dotSize() + (insideSet && inn ? 1.5 : 0), weight: insideSet && inn ? 2 : 1, color: '#fff', fillColor: cd.colors[cd.get(r)], fillOpacity: inn ? 0.95 : 0.28, opacity: inn ? 1 : 0.4 };
-  };
   const colorDim = () => DIMS.find((d) => d.key === colorKey) || DIMS[0];
-  const restyle = () => { const cd = colorDim(); marks.forEach(({ r, m }) => m.setStyle(styleFor(r, cd))); };
-  map.on('zoomend', restyle);
+  const restyle = () => sites.setState((r) => (insideSet ? (insideSet.has(r) ? 'i' : 'o') : 'n'));
+  const tip = L.tooltip({ direction: 'top', className: 'site-tip', opacity: 1 });
 
   const POPUP_OPT = () => (window.matchMedia('(max-width:760px)').matches
     ? { maxWidth: 300, autoPanPaddingTopLeft: [16, 110], autoPanPaddingBottomRight: [16, 16] }
@@ -79,6 +72,33 @@
       dd('Tọa độ', `${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}${r.fixed ? ' (đã sửa đảo)' : ''}`) + dd('ID', r.id) +
       `</dl><a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">Mở trong Google Maps</a></div>`;
   }
+
+  const anchorY = () => -(sites.metrics().ay + 2);
+  function openSite(r) {
+    const pop = L.popup({ ...POPUP_OPT(), offset: [0, anchorY()] }).setLatLng([r.lat, r.lon]).setContent(popup(r));
+    pop._r = r;
+    tip.remove();
+    pop.openOn(map);
+  }
+  map.on('popupopen', (e) => sites.setSelected(e.popup._r || null));
+  map.on('popupclose', () => sites.setSelected(null));
+  map.on('click', (e) => {
+    if (picking) return;
+    const h = sites.pick(e.latlng);
+    if (h) openSite(h.r);
+  });
+  let hoverReq = 0;
+  map.on('mousemove', (e) => {
+    if (hoverReq) return;
+    hoverReq = requestAnimationFrame(() => {
+      hoverReq = 0;
+      const h = picking ? null : sites.pick(e.latlng);
+      map.getContainer().classList.toggle('over-site', !!h);
+      if (h && !map._popup) tip.setLatLng([h.r.lat, h.r.lon]).setContent(esc(h.r.name)).options.offset = [0, anchorY()], tip.addTo(map);
+      else tip.remove();
+    });
+  });
+  map.on('mouseout', () => tip.remove());
 
   const vrBox = $('vr');
   function openVr(r) {
@@ -105,15 +125,10 @@
 
   function render() {
     const cd = colorDim();
-    layer.clearLayers();
     shown = rows.filter((r) => passes(r));
     const freq = {};
     shown.forEach((r) => { const v = cd.get(r); freq[v] = (freq[v] || 0) + 1; });
-    marks = [...shown].sort((a, b) => freq[cd.get(b)] - freq[cd.get(a)]).map((r) => {
-      const m = L.circleMarker([r.lat, r.lon], { renderer, ...styleFor(r, cd) });
-      m.bindPopup(() => popup(r), POPUP_OPT()).bindTooltip(r.name, { direction: 'top', offset: [0, -4] }).addTo(layer);
-      return { r, m };
-    });
+    sites.setItems([...shown].sort((a, b) => freq[cd.get(b)] - freq[cd.get(a)]).map((r) => ({ r, color: cd.colors[cd.get(r)] })));
     $('legend').innerHTML = `<h4>${esc(cd.label)}</h4>` +
       cd.values.filter((v) => active[cd.key].has(v)).map((v) => `<div><i class="dot" style="background:${cd.colors[v]}"></i>${cd.key === 'operator' ? logo(v) : esc(v)}<span>${fmt(freq[v] || 0)}</span></div>`).join('');
     $('sheetSum').textContent = `${fmt(shown.length)} trạm đang hiển thị`;
@@ -278,7 +293,7 @@
       const b = e.target.closest('button[data-i]'); if (!b) return;
       const x = inside[+b.dataset.i]; if (!x) return;
       map.setView([x.r.lat, x.r.lon], Math.max(map.getZoom(), 15));
-      L.popup(POPUP_OPT()).setLatLng([x.r.lat, x.r.lon]).setContent(popup(x.r)).openOn(map);
+      openSite(x.r);
       if (window.matchMedia('(max-width:760px)').matches) setSheet(false);
     });
     $('nearClear').addEventListener('click', () => { here = null; nearMsg(''); updateNear(false); });
