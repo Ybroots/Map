@@ -3,65 +3,104 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bản đồ trạm BTS Lâm Đồng</title>
+<title>Bản đồ trạm sóng Lâm Đồng</title>
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<div id="app">
-  <aside id="side">
-    <h1>Bản đồ trạm BTS Lâm Đồng</h1>
-    <p class="sub" id="srcinfo">Đang tải dữ liệu…</p>
-    <div class="count"><span id="nShow">0</span> <small>/ <span id="nAll">0</span> trạm đang hiển thị</small></div>
+<div id="map" aria-label="Bản đồ trạm sóng"></div>
 
-
-    <section class="near" id="near">
-      <h2>Quanh vị trí của tôi</h2>
-      <div class="btns">
-        <button id="locate">📍 Định vị tôi</button>
-        <button id="pick">Chọn điểm trên bản đồ</button>
-      </div>
-      <label class="f" for="radius">Bán kính</label>
-      <select id="radius">
-        <option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option>
-        <option value="5" selected>5 km</option><option value="10">10 km</option><option value="20">20 km</option>
-      </select>
-      <div class="coord">
-        <input type="text" id="coord" placeholder="vĩ độ, kinh độ" aria-label="Nhập tọa độ">
-        <button id="coordGo" title="Ví dụ: 11.94, 108.44">Đi</button>
-      </div>
-      <label class="opt chk"><input type="checkbox" id="onlyFiltered"> Chỉ tính các trạm đang lọc</label>
-      <div id="nearMsg" class="note" hidden></div>
-      <div id="nearRes"></div>
-    </section>
-
-    <label class="f" for="q">Tìm theo tên trạm hoặc xã/phường</label>
-    <input type="search" id="q" placeholder="vd. LDG0100, Gia Hiệp…">
-
-    <label class="f" for="colorBy">Tô màu điểm theo</label>
-    <select id="colorBy"></select>
-
-    <label class="f" for="base">Bản đồ nền</label>
-    <select id="base">
-      <option value="sat">Ảnh vệ tinh (Esri)</option>
-      <option value="osm">OpenStreetMap</option>
-      <option value="light">Nền sáng (Carto)</option>
-    </select>
-
-    <div id="groups"></div>
-
-    <div class="btns">
-      <button id="reset">Bỏ mọi bộ lọc</button>
-      <button id="fit">Thu phóng vừa các điểm</button>
-      <button id="csv">Tải danh sách đang lọc (CSV)</button>
+<div id="dock">
+  <header class="head">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#0a6e78"/>
+      <circle cx="16" cy="19" r="2.6" fill="#fff"/>
+      <path d="M10.3 13.6a8 8 0 0 1 11.4 0M6.9 10.2a12.8 12.8 0 0 1 18.2 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".9"/>
+      <path d="M16 21.6V27" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <div class="title">
+      <h1>Trạm sóng Lâm Đồng</h1>
+      <p id="srcinfo">Đang tải dữ liệu…</p>
     </div>
+    <label class="search">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input type="search" id="q" placeholder="Tìm tên trạm hoặc xã, phường" aria-label="Tìm tên trạm hoặc xã, phường" autocomplete="off">
+    </label>
+  </header>
 
-    <div class="note warn">Cờ công nghệ (2G/3G/4G/5G) chỉ đầy đủ cho Lâm Đồng cũ. Ở Bình Thuận cũ và Đắk Nông cũ dữ liệu gốc thiếu hoặc ghi mặc định 3G, nên lọc theo công nghệ ở hai vùng này chưa phản ánh thực tế. Loại trạm cũng gần như chỉ có ở Bình Thuận cũ.</div>
-    <div class="note">“Tỉnh cũ” suy ra từ vị trí theo mã trạm Viettel (LDG, BTN, DCN). “Dùng chung vị trí” = có trạm nhà mạng khác trong bán kính 50 m.</div>
+  <aside id="panel">
+    <button class="sheet-h" id="sheetBtn" aria-expanded="false" aria-controls="panelBody">
+      <span class="grab" aria-hidden="true"></span>
+      <span id="sheetSum">Đang tải…</span>
+    </button>
+    <div class="body" id="panelBody">
+      <section class="sec" id="near">
+        <div class="sec-h"><h2>Quanh bạn</h2><button class="link" id="nearClear" hidden>Xóa vị trí</button></div>
+        <div class="row">
+          <button class="btn primary" id="locate">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.5v3.3M10 15.2v3.3M1.5 10h3.3M15.2 10h3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            Định vị tôi
+          </button>
+          <button class="btn" id="pick">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 18s5.5-5.2 5.5-9.3a5.5 5.5 0 1 0-11 0C4.5 12.8 10 18 10 18z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="10" cy="8.6" r="1.8" fill="currentColor"/></svg>
+            <span id="pickTxt">Chọn trên bản đồ</span>
+          </button>
+        </div>
+        <div class="field">
+          <span class="lbl" id="radLbl">Bán kính</span>
+          <div class="seg" id="radiusSeg" role="radiogroup" aria-labelledby="radLbl"></div>
+        </div>
+        <details class="more">
+          <summary>Nhập tọa độ hoặc thử nhanh</summary>
+          <div class="coord">
+            <input type="text" id="coord" placeholder="vĩ độ, kinh độ" aria-label="Tọa độ: vĩ độ, kinh độ" inputmode="decimal">
+            <button class="btn" id="coordGo" title="Ví dụ: 11.94, 108.44">Xem</button>
+          </div>
+          <div class="chips quick" id="quick" aria-label="Thử nhanh quanh trung tâm"></div>
+        </details>
+        <label class="check"><input type="checkbox" id="onlyFiltered"><span>Chỉ tính các trạm đang lọc</span></label>
+        <p class="msg" id="nearMsg" role="status" hidden></p>
+        <div class="res" id="nearRes" aria-live="polite"></div>
+      </section>
+
+      <section class="sec" id="filters">
+        <div class="sec-h"><h2>Bộ lọc</h2><button class="link" id="reset">Bỏ mọi bộ lọc</button></div>
+        <div id="groups"></div>
+        <div class="row tools">
+          <button class="btn" id="fit">Xem toàn bộ</button>
+          <button class="btn" id="csv">Tải CSV</button>
+        </div>
+      </section>
+
+      <section class="sec notes">
+        <details>
+          <summary>Lưu ý về dữ liệu</summary>
+          <ul>
+            <li>Cờ công nghệ (2G, 3G, 4G, 5G) chỉ đầy đủ cho Lâm Đồng cũ. Ở Bình Thuận cũ và Đắk Nông cũ, dữ liệu gốc thiếu hoặc ghi mặc định 3G, nên lọc theo công nghệ ở hai vùng này chưa phản ánh thực tế.</li>
+            <li>Loại trạm gần như chỉ có ở Bình Thuận cũ; phần còn lại ở nhóm “Chưa phân loại”.</li>
+            <li>“Tỉnh cũ” được suy ra từ vị trí theo mã trạm Viettel (LDG, BTN, DCN). Trạm sát ranh giới có thể bị gán nhầm.</li>
+            <li>“Dùng chung vị trí” nghĩa là có trạm của nhà mạng khác trong bán kính 50 m. Mỗi dòng dữ liệu là một trạm của một nhà mạng, nên một cột dùng chung bởi 3 nhà mạng được đếm là 3 trạm.</li>
+          </ul>
+        </details>
+      </section>
+    </div>
   </aside>
-  <button id="toggle">☰ Bộ lọc</button>
-  <div id="map"></div>
 </div>
+
+<nav class="colorby" aria-label="Tô màu điểm theo">
+  <span class="cb-lbl" id="cbLbl">Tô màu theo</span>
+  <div class="seg scroll" id="colorChips" role="radiogroup" aria-labelledby="cbLbl"></div>
+</nav>
+
+<div id="rside">
+  <div class="legend" id="legend"></div>
+  <div class="seg base" id="baseSeg" role="radiogroup" aria-label="Bản đồ nền"></div>
+</div>
+
+<button class="fab" id="fab" aria-label="Định vị tôi">
+  <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.5v3.3M10 15.2v3.3M1.5 10h3.3M15.2 10h3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+</button>
+
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/app.js"></script>
 </body>

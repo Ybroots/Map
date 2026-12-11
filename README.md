@@ -29,9 +29,13 @@ make data INPUT=data/raw/DATA_SITE_moi.xlsx
 
 Cột pipeline đọc: `ID, SITE_NAME, OPERATOR, LONGITUDE, LATITUDE, PRECINCT, STREET, IS_2G, IS_3G, IS_4G, IS_5G, HEIGHT, NOTE, TYPE, SHARING_OPERATOR`. Các cột khác bị bỏ qua.
 
+## Giao diện
+
+Bản đồ tràn màn hình với bảng điều khiển nổi (trên điện thoại là bảng trượt từ đáy). Thanh "Tô màu theo" ở phía trên bản đồ đổi cách tô điểm theo danh mục; màu rực chỉ dành cho dữ liệu (nhà mạng, loại trạm…), phần giao diện giữ tông xanh dầu trung tính. Họ chữ Be Vietnam Pro (giấy phép OFL) được đặt sẵn trong `web/vendor/fonts/`, không cần internet để tải font.
+
 ## Tìm trạm quanh vị trí của bạn
 
-Khung "Quanh vị trí của tôi" ở cột bên trái:
+Khung "Quanh bạn" ở đầu bảng điều khiển (trên điện thoại có thêm nút định vị tròn luôn hiện):
 
 - **Định vị tôi**: dùng định vị của trình duyệt (trình duyệt sẽ hỏi quyền). Máy tính thường định vị theo Wi-Fi/IP nên có thể lệch vài trăm mét đến vài km; điện thoại có GPS chính xác hơn.
 - **Chọn điểm trên bản đồ** hoặc **nhập tọa độ** (ví dụ `11.94, 108.44`): dùng khi không định vị được hoặc muốn xem một nơi khác.
