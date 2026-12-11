@@ -14,6 +14,27 @@
     <p class="sub" id="srcinfo">Đang tải dữ liệu…</p>
     <div class="count"><span id="nShow">0</span> <small>/ <span id="nAll">0</span> trạm đang hiển thị</small></div>
 
+
+    <section class="near" id="near">
+      <h2>Quanh vị trí của tôi</h2>
+      <div class="btns">
+        <button id="locate">📍 Định vị tôi</button>
+        <button id="pick">Chọn điểm trên bản đồ</button>
+      </div>
+      <label class="f" for="radius">Bán kính</label>
+      <select id="radius">
+        <option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option>
+        <option value="5" selected>5 km</option><option value="10">10 km</option><option value="20">20 km</option>
+      </select>
+      <div class="coord">
+        <input type="text" id="coord" placeholder="vĩ độ, kinh độ" aria-label="Nhập tọa độ">
+        <button id="coordGo" title="Ví dụ: 11.94, 108.44">Đi</button>
+      </div>
+      <label class="opt chk"><input type="checkbox" id="onlyFiltered"> Chỉ tính các trạm đang lọc</label>
+      <div id="nearMsg" class="note" hidden></div>
+      <div id="nearRes"></div>
+    </section>
+
     <label class="f" for="q">Tìm theo tên trạm hoặc xã/phường</label>
     <input type="search" id="q" placeholder="vd. LDG0100, Gia Hiệp…">
 

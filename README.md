@@ -29,6 +29,17 @@ make data INPUT=data/raw/DATA_SITE_moi.xlsx
 
 Cột pipeline đọc: `ID, SITE_NAME, OPERATOR, LONGITUDE, LATITUDE, PRECINCT, STREET, IS_2G, IS_3G, IS_4G, IS_5G, HEIGHT, NOTE, TYPE, SHARING_OPERATOR`. Các cột khác bị bỏ qua.
 
+## Tìm trạm quanh vị trí của bạn
+
+Khung "Quanh vị trí của tôi" ở cột bên trái:
+
+- **Định vị tôi**: dùng định vị của trình duyệt (trình duyệt sẽ hỏi quyền). Máy tính thường định vị theo Wi-Fi/IP nên có thể lệch vài trăm mét đến vài km; điện thoại có GPS chính xác hơn.
+- **Chọn điểm trên bản đồ** hoặc **nhập tọa độ** (ví dụ `11.94, 108.44`): dùng khi không định vị được hoặc muốn xem một nơi khác.
+- Chọn bán kính 1–20 km (mặc định 5 km). Kết quả: số trạm, số vị trí cột xấp xỉ, thống kê theo nhà mạng và loại trạm, 8 trạm gần nhất (bấm để xem chi tiết).
+- Tùy chọn "Chỉ tính các trạm đang lọc" để đếm theo bộ lọc hiện tại.
+
+Vị trí chỉ được xử lý trong trình duyệt, không gửi đi đâu. Định vị yêu cầu mở trang qua `localhost` hoặc HTTPS. Mỗi dòng dữ liệu là một trạm của một nhà mạng, nên một cột dùng chung bởi 3 nhà mạng được đếm là 3 trạm.
+
 ## Các danh mục trên bản đồ
 
 | Danh mục | Cách xác định |

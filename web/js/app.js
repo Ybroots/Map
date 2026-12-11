@@ -76,6 +76,7 @@
     $('legend').innerHTML = `<b>${esc(cd.label)}</b><br>` +
       cd.values.filter((v) => active[cd.key].has(v)).map((v) => `<i style="background:${cd.colors[v]}"></i>${esc(v)} (${fmt(freq[v] || 0)})`).join('<br>');
     updateCounts();
+    if (here && $('onlyFiltered').checked) updateNear(false);
   }
 
   function updateCounts() {
@@ -142,6 +143,104 @@
     a.download = 'tram_bts_loc.csv';
     a.click();
   });
+
+  // ----- Quanh vị trí của tôi -----
+  // Vị trí chỉ xử lý trong trình duyệt, không gửi đi đâu.
+  const nearLayer = L.layerGroup().addTo(map);
+  let here = null;      // {lat, lon, acc}
+  let inside = [];      // các trạm trong bán kính, đã sắp xếp theo khoảng cách
+  let picking = false;
+  const toRad = (x) => (x * Math.PI) / 180;
+  const dist = (aLat, aLon, bLat, bLon) => { // km, công thức haversine
+    const dLat = toRad(bLat - aLat), dLon = toRad(bLon - aLon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2;
+    return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
+  };
+  const nearMsg = (text, bad) => { const m = $('nearMsg'); m.hidden = !text; m.textContent = text || ''; m.classList.toggle('bad', !!bad); };
+  const countBy = (list, fn) => { const c = {}; list.forEach((r) => { const v = fn(r); c[v] = (c[v] || 0) + 1; }); return c; };
+
+  function updateNear(fly) {
+    nearLayer.clearLayers();
+    if (!here) { $('nearRes').innerHTML = ''; return; }
+    const km = +$('radius').value;
+    const pool = $('onlyFiltered').checked ? shown : rows;
+    const all = pool.map((r) => ({ r, d: dist(here.lat, here.lon, r.lat, r.lon) })).sort((a, b) => a.d - b.d);
+    inside = all.filter((x) => x.d <= km);
+
+    L.circle([here.lat, here.lon], { radius: km * 1000, color: '#2563eb', weight: 2, dashArray: '6 6', fillColor: '#2563eb', fillOpacity: 0.06, interactive: false }).addTo(nearLayer);
+    if (here.acc && here.acc < 20000) L.circle([here.lat, here.lon], { radius: here.acc, color: '#2563eb', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(nearLayer);
+    inside.slice(0, 1500).forEach((x) => L.circleMarker([x.r.lat, x.r.lon], { radius: 8, color: '#111', weight: 2, fill: false, interactive: false }).addTo(nearLayer));
+    L.circleMarker([here.lat, here.lon], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('Vị trí của bạn').addTo(nearLayer);
+    if (fly) map.fitBounds(L.latLng(here.lat, here.lon).toBounds(km * 2000), { padding: [30, 30] });
+
+    // gần đúng số vị trí cột: gộp các trạm cách nhau dưới ~50 m
+    const poles = new Set(inside.map((x) => `${Math.round(x.r.lat * 2000)}|${Math.round(x.r.lon * 2000)}`)).size;
+    const opDim = DIMS.find((d) => d.key === 'operator');
+    const byOp = countBy(inside.map((x) => x.r), (r) => r.operator);
+    const byType = countBy(inside.map((x) => x.r), (r) => r.type);
+    const typeDim = DIMS.find((d) => d.key === 'type');
+    const row = (dim, label, n) => `<tr><td><span class="dot" style="background:${dim.colors[label] || '#999'}"></span>${esc(label)}</td><td>${fmt(n)}</td></tr>`;
+    let html = `<div class="res"><div class="big">${fmt(inside.length)} <small>trạm trong bán kính ${km} km</small></div>`;
+    if (inside.length) {
+      html += `<div class="sub">≈ ${fmt(poles)} vị trí cột (trạm cách nhau dưới 50 m tính chung)</div>` +
+        `<h4>Theo nhà mạng</h4><table>${opDim.values.filter((v) => byOp[v]).map((v) => row(opDim, v, byOp[v])).join('')}</table>` +
+        `<h4>Theo loại trạm</h4><table>${typeDim.values.filter((v) => byType[v]).map((v) => row(typeDim, v, byType[v])).join('')}</table>` +
+        `<h4>Gần nhất</h4>` + inside.slice(0, 8).map((x, i) => `<button class="nb" data-i="${i}"><span>${esc(x.r.name)} · ${esc(x.r.operator)}</span><span>${x.d.toFixed(2)} km</span></button>`).join('');
+    } else if (all.length) {
+      html += `<div class="sub">Trạm gần nhất: ${esc(all[0].r.name)} (${esc(all[0].r.operator)}), cách ${all[0].d.toFixed(1)} km. Thử tăng bán kính.</div>`;
+    }
+    $('nearRes').innerHTML = html + '</div>';
+    const far = all.length && all[0].d > 30;
+    nearMsg(far ? 'Vị trí này nằm xa vùng có dữ liệu (chỉ gồm trạm của tỉnh Lâm Đồng sau sáp nhập).' : '', false);
+  }
+
+  function setHere(lat, lon, acc, fly = true) {
+    here = { lat, lon, acc: acc || null };
+    nearMsg('');
+    updateNear(fly);
+  }
+
+  $('nearRes').addEventListener('click', (e) => {
+    const b = e.target.closest('.nb'); if (!b) return;
+    const x = inside[+b.dataset.i]; if (!x) return;
+    map.setView([x.r.lat, x.r.lon], Math.max(map.getZoom(), 15));
+    L.popup().setLatLng([x.r.lat, x.r.lon]).setContent(popup(x.r)).openOn(map);
+  });
+
+  $('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) { nearMsg('Trình duyệt này không hỗ trợ định vị. Hãy dùng "Chọn điểm trên bản đồ".', true); return; }
+    nearMsg('Đang xác định vị trí… (hãy cho phép trình duyệt truy cập vị trí)');
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setHere(p.coords.latitude, p.coords.longitude, p.coords.accuracy);
+        if (p.coords.accuracy > 1000) nearMsg(`Độ chính xác thấp (±${Math.round(p.coords.accuracy)} m). Máy tính thường định vị theo Wi-Fi hoặc IP nên có thể lệch nhiều; dùng "Chọn điểm trên bản đồ" nếu cần chính xác.`);
+      },
+      (err) => {
+        const m = { 1: 'Bạn đã từ chối quyền vị trí. Bấm biểu tượng ổ khóa cạnh địa chỉ trang, cho phép "Vị trí", rồi thử lại.', 2: 'Không xác định được vị trí. Hãy bật dịch vụ định vị của thiết bị hoặc dùng "Chọn điểm trên bản đồ".', 3: 'Hết thời gian chờ định vị. Hãy thử lại.' };
+        nearMsg(m[err.code] || 'Không định vị được.', true);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  });
+
+  function setPicking(on) {
+    picking = on;
+    $('pick').classList.toggle('on', on);
+    $('pick').textContent = on ? 'Bấm vào bản đồ… (bấm để hủy)' : 'Chọn điểm trên bản đồ';
+    map.getContainer().classList.toggle('picking', on);
+  }
+  $('pick').addEventListener('click', () => setPicking(!picking));
+  map.on('click', (e) => { if (picking) { setPicking(false); setHere(e.latlng.lat, e.latlng.lng, null); } });
+
+  function goCoord() {
+    const m = $('coord').value.match(/-?\d+(?:[.,]\d+)?/g);
+    const [lat, lon] = (m || []).map((s) => parseFloat(s.replace(',', '.')));
+    if (m && m.length === 2 && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) setHere(lat, lon, null);
+    else nearMsg('Nhập đúng dạng "vĩ độ, kinh độ", ví dụ 11.94, 108.44 (dùng dấu chấm cho số thập phân).', true);
+  }
+  $('coordGo').addEventListener('click', goCoord);
+  $('coord').addEventListener('keydown', (e) => { if (e.key === 'Enter') goCoord(); });
+  $('radius').addEventListener('change', () => updateNear(true));
+  $('onlyFiltered').addEventListener('change', () => updateNear(false));
 
   fetch('data/sites.json')
     .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
