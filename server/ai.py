@@ -2,6 +2,7 @@
 nó chỉ chuyển câu hỏi thành bộ lọc có kiểm tra, máy chủ chạy bộ lọc trên dữ liệu công khai, rồi Gemini diễn đạt kết quả."""
 import json
 import math
+import re
 from collections import Counter
 
 import httpx
@@ -24,23 +25,42 @@ class Gemini:
     def __init__(self, key: str, model: str, transport=None, base: str = "https://generativelanguage.googleapis.com/v1beta"):
         self.key, self.model, self.transport, self.base = key, model, transport, base
 
-    def generate(self, system: str, user: str, schema: dict | None = None, max_tokens: int = 700) -> str:
-        cfg = {"temperature": 0.2, "maxOutputTokens": max_tokens}
-        if schema:
-            cfg["responseMimeType"] = "application/json"
-            cfg["responseSchema"] = schema
-        if "2.5" in self.model:
-            cfg["thinkingConfig"] = {"thinkingBudget": 0}
-        body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}], "generationConfig": cfg}
+    @staticmethod
+    def version(model: str) -> tuple[int, int]:
+        m = re.search(r"gemini-(\d+)(?:\.(\d+))?", model)
+        return (int(m.group(1)), int(m.group(2) or 0)) if m else (0, 0)
+
+    def _post(self, body: dict) -> httpx.Response:
         try:
-            with httpx.Client(timeout=30, transport=self.transport) as c:
-                r = c.post(f"{self.base}/models/{self.model}:generateContent", json=body, headers={"x-goog-api-key": self.key})
+            with httpx.Client(timeout=45, transport=self.transport) as c:
+                return c.post(f"{self.base}/models/{self.model}:generateContent", json=body, headers={"x-goog-api-key": self.key})
         except httpx.TimeoutException:
             raise AIError(504, "Gemini phản hồi quá chậm. Hãy thử lại.")
         except httpx.HTTPError:
             raise AIError(502, "Không kết nối được Gemini.")
+
+    def generate(self, system: str, user: str, schema: dict | None = None, max_tokens: int = 700) -> str:
+        v = self.version(self.model)
+        cfg = {"temperature": 0.2, "maxOutputTokens": max_tokens}
+        if schema:
+            cfg["responseMimeType"] = "application/json"
+            cfg["responseSchema"] = schema
+        if v >= (3, 0):
+            # Gemini 3 trở lên dùng mức suy luận; token suy luận có thể tính vào giới hạn đầu ra nên nới giới hạn.
+            cfg["thinkingConfig"] = {"thinkingLevel": "low"}
+            cfg["maxOutputTokens"] = max(max_tokens, 1500)
+        elif v == (2, 5):
+            cfg["thinkingConfig"] = {"thinkingBudget": 0}
+        body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": user}]}], "generationConfig": cfg}
+        r = self._post(body)
+        if r.status_code == 400 and "thinkingConfig" in cfg:
+            # Có thể mô hình không nhận tham số suy luận này: thử lại không kèm nó (nếu lỗi là do khóa thì vẫn báo lỗi khóa).
+            cfg.pop("thinkingConfig")
+            r = self._post(body)
         if r.status_code in (400, 401, 403):
-            raise AIError(502, "Khóa Gemini không hợp lệ hoặc chưa được cấp quyền. Hãy kiểm tra lại khóa trong trang quản trị, tab AI.")
+            raise AIError(502, "Khóa Gemini không hợp lệ, tên mô hình sai hoặc chưa được cấp quyền. Hãy kiểm tra lại trong trang quản trị, tab AI.")
+        if r.status_code == 404:
+            raise AIError(502, f"Không tìm thấy mô hình “{self.model}”. Hãy chọn mô hình khác trong tab AI.")
         if r.status_code == 429:
             raise AIError(429, "Gemini đang quá tải hoặc hết hạn mức. Hãy thử lại sau.")
         if r.status_code >= 400:

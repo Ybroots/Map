@@ -57,7 +57,7 @@ def test_ask_filters_and_answers(tmp_path):
     j = r.json()
     assert j["total"] == 2 and sorted(j["ids"]) == [1, 3] and "Viettel" in j["answer"]
     assert j["plan"]["operators"] == ["Viettel"]
-    assert f.reqs[0].headers["x-goog-api-key"] == KEY and "gemini-2.5-flash:generateContent" in str(f.reqs[0].url)
+    assert f.reqs[0].headers["x-goog-api-key"] == KEY and "gemini-3.5-flash:generateContent" in str(f.reqs[0].url)
     assert KEY not in r.text
     assert "<cau_hoi>Trạm Viettel 4G cao trên 30 m?</cau_hoi>" in f.body(0)["contents"][0]["parts"][0]["text"]
     assert f.body(0)["generationConfig"]["responseMimeType"] == "application/json"
@@ -95,7 +95,7 @@ def test_within_km_uses_location_not_sent_to_gemini(tmp_path):
 
 
 def test_input_validation_and_errors(tmp_path):
-    c = make(tmp_path, Fake(400, 429, httpx.ReadTimeout("t"), "không phải json"))
+    c = make(tmp_path, Fake(400, 400, 429, httpx.ReadTimeout("t"), "không phải json"))
     assert c.post("/api/ai/ask", json={"question": ""}).status_code == 422
     assert c.post("/api/ai/ask", json={"question": "x" * 401}).status_code == 422
     r = c.post("/api/ai/ask", json={"question": "a"})
@@ -198,3 +198,41 @@ def test_test_endpoint_throttled(tmp_path):
     login(c)
     codes = [c.post("/api/admin/ai/test", json={}, headers=H).status_code for _ in range(11)]
     assert codes[:10] == [200] * 10 and codes[10] == 429
+
+
+def cfg_of(f, i):
+    return f.body(i)["generationConfig"]
+
+
+def test_gemini_35_uses_thinking_level_and_roomy_tokens(tmp_path):
+    f = Fake("OK")
+    c = make(tmp_path, f)
+    login(c)
+    assert c.post("/api/admin/ai/test", json={"model": "gemini-3.5-flash"}, headers=H).json()["ok"] is True
+    g = cfg_of(f, 0)
+    assert g["thinkingConfig"] == {"thinkingLevel": "low"} and g["maxOutputTokens"] >= 1500 and "thinkingBudget" not in json.dumps(g)
+    assert "gemini-3.5-flash:generateContent" in str(f.reqs[0].url)
+
+
+def test_legacy_25_keeps_budget_zero(tmp_path):
+    f = Fake("OK")
+    c = make(tmp_path, f)
+    login(c)
+    c.post("/api/admin/ai/test", json={"model": "gemini-2.5-flash"}, headers=H)
+    assert cfg_of(f, 0)["thinkingConfig"] == {"thinkingBudget": 0}
+
+
+def test_retry_without_thinking_when_rejected(tmp_path):
+    f = Fake(400, "OK")
+    c = make(tmp_path, f)
+    login(c)
+    r = c.post("/api/admin/ai/test", json={"model": "gemini-3.6-flash"}, headers=H).json()
+    assert r["ok"] is True and len(f.reqs) == 2
+    assert "thinkingConfig" in cfg_of(f, 0) and "thinkingConfig" not in cfg_of(f, 1)
+
+
+def test_unknown_model_message(tmp_path):
+    c = make(tmp_path, Fake(404))
+    login(c)
+    r = c.post("/api/admin/ai/test", json={"model": "gemini-9.9-nope"}, headers=H).json()
+    assert r["ok"] is False and "gemini-9.9-nope" in r["message"]

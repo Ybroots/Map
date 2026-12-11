@@ -37,7 +37,7 @@ Cài khóa ở trang quản trị: **/admin → tab "AI (Gemini)"** (chỉ quả
 
 - **Hỏi đáp và lọc bản đồ**: Gemini chỉ chuyển câu hỏi thành bộ lọc có kiểm tra; máy chủ tự đếm trên dữ liệu công khai rồi Gemini diễn đạt kết quả, nên số liệu không bị bịa. Kết quả lọc được áp lên bản đồ.
 - **Tóm tắt** một trạm (trong popup) hoặc một khu vực (trong "Quanh bạn"). Chỉ số liệu tổng hợp được gửi cho Gemini; vị trí của bạn không bao giờ được gửi.
-- Giới hạn 20 câu hỏi mỗi phút cho mỗi địa chỉ IP. Có thể đổi mô hình bằng `GEMINI_MODEL`.
+- Giới hạn 20 câu hỏi mỗi phút cho mỗi địa chỉ IP. Mô hình mặc định là `gemini-3.5-flash`; đổi ở tab "AI (Gemini)" hoặc bằng `GEMINI_MODEL`. Với Gemini 3 trở lên, máy chủ đặt mức suy luận thấp để trả lời nhanh.
 
 ## Điểm cuối API
 

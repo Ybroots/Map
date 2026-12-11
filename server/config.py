@@ -24,7 +24,7 @@ class Settings:
     admin_user: str = "admin"
     admin_password: str = ""
     gemini_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash"
     gemini_base: str = "https://generativelanguage.googleapis.com/v1beta"
     cookie_secure: bool = False
     session_hours: int = 12
@@ -40,7 +40,7 @@ class Settings:
             admin_user=g("ADMIN_USER", "admin"),
             admin_password=g("ADMIN_PASSWORD", ""),
             gemini_key=g("GEMINI_API_KEY", ""),
-            gemini_model=g("GEMINI_MODEL", "gemini-2.5-flash"),
+            gemini_model=g("GEMINI_MODEL", "gemini-3.5-flash"),
             gemini_base=g("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com/v1beta").rstrip("/"),
             cookie_secure=g("COOKIE_SECURE", "") == "1",
             session_hours=int(g("SESSION_HOURS", "12")),
