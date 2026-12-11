@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Quản trị trạm sóng</title>
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+<div class="login" id="loginView" hidden>
+  <form class="card" id="loginForm" autocomplete="on">
+    <h1>Quản trị trạm sóng</h1>
+    <p class="sub">Đăng nhập để chỉnh sửa dữ liệu.</p>
+    <label class="f"><span>Tên đăng nhập</span><input type="text" id="lu" autocomplete="username" required></label>
+    <label class="f"><span>Mật khẩu</span><input type="password" id="lp" autocomplete="current-password" required></label>
+    <button class="btn primary" style="width:100%;justify-content:center">Đăng nhập</button>
+    <p class="err" id="loginErr" role="alert"></p>
+    <p style="margin-top:10px"><a class="link" href="/">Về bản đồ</a></p>
+  </form>
+</div>
+
+<div id="appView" hidden>
+  <header class="top">
+    <h1>Quản trị trạm sóng</h1>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+    <span class="sp"></span>
+    <a class="link" href="/">Xem bản đồ</a>
+    <span class="who" id="who"></span>
+    <button class="btn sm" id="logout">Đăng xuất</button>
+  </header>
+  <main>
+    <section id="v-sites">
+      <div class="stats" id="stats"></div>
+      <div class="bar">
+        <input type="search" id="sq" placeholder="Tìm tên, ID hoặc xã" aria-label="Tìm trạm">
+        <select id="sop" aria-label="Nhà mạng"><option value="">Mọi nhà mạng</option></select>
+        <select id="svr" aria-label="VR 360"><option value="">VR 360: tất cả</option><option value="1">Có VR 360</option><option value="0">Chưa có VR 360</option></select>
+        <select id="shid" aria-label="Hiển thị"><option value="">Hiện và ẩn</option><option value="0">Đang hiện</option><option value="1">Đang ẩn</option></select>
+        <span class="sp"></span>
+        <a class="btn sm" id="exp" href="/api/admin/export.csv" hidden>Xuất CSV</a>
+        <button class="btn primary sm" id="addSite" hidden>Thêm trạm</button>
+      </div>
+      <table><thead><tr><th>ID</th><th>Tên trạm</th><th>Nhà mạng</th><th>Xã, phường</th><th>Công nghệ</th><th class="num">Cao (m)</th><th>VR 360</th><th>Hiển thị</th></tr></thead><tbody id="sbody"></tbody></table>
+      <div class="pager"><span id="pinfo"></span><button class="btn sm" id="prev">Trước</button><button class="btn sm" id="next">Sau</button></div>
+    </section>
+
+    <section id="v-vr" hidden>
+      <div class="panel">
+        <h2>Nhập hàng loạt VR 360</h2>
+        <p class="d">Mỗi dòng một trạm: mã trạm (hoặc ID), dấu phẩy hoặc tab, rồi liên kết. Có thể dán thẳng hai cột từ Excel.</p>
+        <textarea id="vrText" rows="10" class="mono" placeholder="LDGA029-VTEL, https://…&#10;236113-VNMOBILE	https://…"></textarea>
+        <div style="margin-top:10px"><button class="btn primary" id="vrGo">Nhập</button></div>
+        <div class="res-box" id="vrRes" role="status"></div>
+      </div>
+    </section>
+
+    <section id="v-fields" hidden>
+      <div class="panel">
+        <h2>Trường dữ liệu</h2>
+        <p class="d">Tắt “Công khai” để ẩn trường khỏi bản đồ và dữ liệu công khai (vẫn còn trong trang quản trị). “Biên tập viên sửa” cho phép tài khoản biên tập viên chỉnh trường đó.</p>
+        <table><thead><tr><th>Trường</th><th>Loại</th><th>Công khai</th><th>Biên tập viên sửa</th><th></th></tr></thead><tbody id="fbody"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Thêm trường mới</h2>
+        <div class="grid2" style="max-width:520px">
+          <label class="f"><span>Tên trường</span><input type="text" id="nfl" maxlength="60" placeholder="Ví dụ: Chủ nhà trạm"></label>
+          <label class="f"><span>Kiểu</span><select id="nft"><option value="text">Văn bản</option><option value="number">Số</option><option value="url">Liên kết</option></select></label>
+        </div>
+        <button class="btn primary" id="nfAdd">Thêm trường</button>
+      </div>
+    </section>
+
+    <section id="v-users" hidden>
+      <div class="panel">
+        <h2>Tài khoản</h2>
+        <p class="d">Quản trị viên sửa mọi thứ. Biên tập viên chỉ sửa các trường được cho phép (mặc định VR 360, ghi chú, dùng chung).</p>
+        <table><thead><tr><th>Tên đăng nhập</th><th>Vai trò</th><th>Trạng thái</th><th></th></tr></thead><tbody id="ubody"></tbody></table>
+      </div>
+      <div class="panel">
+        <h2>Thêm tài khoản</h2>
+        <div class="grid4" style="max-width:760px">
+          <label class="f"><span>Tên đăng nhập</span><input type="text" id="nu" autocomplete="off"></label>
+          <label class="f"><span>Mật khẩu <span class="hint">(≥ 8 ký tự)</span></span><input type="password" id="np" autocomplete="new-password"></label>
+          <label class="f"><span>Vai trò</span><select id="nr"><option value="editor">Biên tập viên</option><option value="admin">Quản trị viên</option></select></label>
+        </div>
+        <button class="btn primary" id="nuAdd">Thêm</button>
+      </div>
+    </section>
+
+    <section id="v-log" hidden>
+      <table><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Thao tác</th><th>Trạm</th><th>Chi tiết</th></tr></thead><tbody id="lbody"></tbody></table>
+    </section>
+  </main>
+</div>
+<script src="js/admin.js"></script>
+</body>
+</html>

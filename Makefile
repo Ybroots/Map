@@ -13,6 +13,9 @@ test:
 	python3 -m pytest -q tests
 
 serve:
+	python3 -m server --port $(PORT)
+
+static:
 	@echo "Mở http://localhost:$(PORT)"
 	python3 -m http.server $(PORT) -d web
 

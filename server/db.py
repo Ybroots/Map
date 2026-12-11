@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -49,13 +50,34 @@ CORE_FIELDS = [
 ]
 
 
-def connect(path: Path) -> sqlite3.Connection:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path, check_same_thread=False, timeout=10)
+def _open(path: Path) -> sqlite3.Connection:
+    con = sqlite3.connect(path, timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA foreign_keys=ON")
     return con
+
+
+class ThreadConn:
+    """Mỗi luồng xử lý yêu cầu dùng kết nối SQLite riêng (kết nối sqlite3 không an toàn khi dùng chung giữa các luồng)."""
+
+    def __init__(self, path: Path):
+        self._path = path
+        self._local = threading.local()
+
+    def _con(self) -> sqlite3.Connection:
+        c = getattr(self._local, "c", None)
+        if c is None:
+            c = self._local.c = _open(self._path)
+        return c
+
+    def __getattr__(self, name):
+        return getattr(self._con(), name)
+
+
+def connect(path: Path) -> ThreadConn:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return ThreadConn(path)
 
 
 def init(con: sqlite3.Connection) -> None:
