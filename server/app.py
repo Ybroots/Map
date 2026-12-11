@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import db as dbm
+from . import ai as A
 from . import sites as S
 from .config import Settings
 from .security import Throttle, check_pw, hash_pw, new_token
@@ -22,7 +23,7 @@ class Login(BaseModel):
     password: str
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, ai_transport=None) -> FastAPI:
     st = settings or Settings.from_env()
     con = dbm.connect(st.db_path)
     dbm.init(con)
@@ -36,6 +37,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Bản đồ trạm sóng", docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.state.settings, app.state.con = st, con
     throttle = Throttle(5, 300)
+    ai_throttle = Throttle(20, 60)
+    gem = A.Gemini(st.gemini_key, st.gemini_model, ai_transport, st.gemini_base) if st.gemini_key else None
 
     # ---------- xác thực ----------
     def current_user(request: Request):
@@ -108,6 +111,55 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def public_sites(response: Response):
         response.headers["Cache-Control"] = "no-cache"
         return S.public_rows(con)
+
+    # ---------- AI (Gemini) ----------
+    def ai_guard(request: Request):
+        if not gem:
+            raise HTTPException(503, "Chưa cấu hình GEMINI_API_KEY trên máy chủ")
+        key = request.client.host if request.client else "?"
+        if ai_throttle.blocked(key):
+            raise HTTPException(429, "Bạn hỏi quá nhanh. Hãy thử lại sau ít phút.")
+        ai_throttle.add(key)
+
+    def latlon(body):
+        try:
+            la, lo = float(body["lat"]), float(body["lon"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        return (la, lo) if 8 <= la <= 13.5 and 104 <= lo <= 110 else None
+
+    @app.post("/api/ai/ask")
+    def ai_ask(body: dict, request: Request):
+        ai_guard(request)
+        q = str(body.get("question", "")).strip()
+        if not q or len(q) > 400:
+            raise HTTPException(422, "Câu hỏi cần từ 1 đến 400 ký tự")
+        try:
+            return A.ask(gem, S.public_rows(con), q, latlon(body.get("here") or {}))
+        except A.AIError as e:
+            raise HTTPException(e.status, e.msg)
+
+    @app.post("/api/ai/summary")
+    def ai_summary(body: dict, request: Request):
+        ai_guard(request)
+        rows = S.public_rows(con)
+        if body.get("kind") == "site":
+            site = next((r for r in rows if str(r["id"]) == str(body.get("id"))), None)
+            if not site:
+                raise HTTPException(404, "Không tìm thấy trạm")
+            facts = A.site_facts(rows, site)
+        elif body.get("kind") == "area":
+            pt = latlon(body)
+            km = float(body.get("radius_km") or 5)
+            if not pt or not 0 < km <= 20:
+                raise HTTPException(422, "Cần tọa độ hợp lệ và bán kính 1–20 km")
+            facts = A.area_facts(rows, pt[0], pt[1], km)
+        else:
+            raise HTTPException(422, "kind phải là site hoặc area")
+        try:
+            return {"text": gem.generate(A.SUMMARY_SYSTEM, "DU_LIEU: " + json.dumps(facts, ensure_ascii=False), None, 450)}
+        except A.AIError as e:
+            raise HTTPException(e.status, e.msg)
 
     # ---------- quản trị: trạm ----------
     def audit_user(u):

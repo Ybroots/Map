@@ -2,22 +2,52 @@
 
 Hệ thống bản đồ hiển thị trạm BTS của các nhà mạng (Viettel, VinaPhone, MobiFone, Vietnamobile, Gtel) trên địa bàn tỉnh Lâm Đồng sau sáp nhập. Điểm trên bản đồ được lọc và tô màu theo danh mục.
 
-Gồm hai phần:
+Gồm ba phần:
 
-1. **Pipeline dữ liệu** (`pipeline/build_data.py`, Python): đọc tệp Excel `DATA_SITE`, làm sạch, phân loại, xuất `sites.json` cho bản đồ và một tệp Excel tổng hợp.
-2. **Ứng dụng web** (`web/`, HTML/JS thuần + Leaflet): bản đồ tương tác, không cần build, không cần Node.
+1. **Pipeline dữ liệu** (`pipeline/build_data.py`): đọc tệp Excel `DATA_SITE`, làm sạch, phân loại, xuất `sites.json` và một tệp Excel tổng hợp.
+2. **Máy chủ** (`server/`, FastAPI + SQLite): lưu dữ liệu trạm, API công khai cho bản đồ, trang quản trị `/admin`, đăng nhập phân quyền, tích hợp Gemini.
+3. **Ứng dụng web** (`web/`, HTML/JS thuần + Leaflet): bản đồ, hướng dẫn sử dụng, xem VR 360, hỏi AI.
 
 ## Chạy nhanh
 
-> Repo này không kèm dữ liệu trạm. Đặt tệp Excel `DATA_SITE_*.xlsx` vào `data/raw/` rồi chạy `make data INPUT=data/raw/<tên tệp>.xlsx` trước khi `make serve`.
+> Repo này không kèm dữ liệu trạm. Đặt tệp Excel `DATA_SITE_*.xlsx` vào `data/raw/` rồi chạy `make data INPUT=data/raw/<tên tệp>.xlsx`.
 
 ```bash
-pip install -r requirements.txt   # pandas, numpy, openpyxl, pytest
-make data                         # tạo web/data/sites.json và web/data/sites_clean.xlsx
-make serve                        # mở http://localhost:8000
+pip install -r requirements.txt
+cp .env.example .env              # điền ADMIN_PASSWORD (và GEMINI_API_KEY nếu dùng AI)
+make data                         # tạo web/data/sites.json từ Excel
+make serve PORT=8080              # http://localhost:8080  (quản trị: /admin)
 ```
 
-Phải mở qua máy chủ web (`make serve`), không mở trực tiếp `index.html` bằng đường dẫn tệp, vì trang tải `data/sites.json` bằng `fetch`. Cần có internet để hiện bản đồ nền (OpenStreetMap, Carto hoặc Esri); thư viện Leaflet đã nằm sẵn trong `web/vendor/`.
+Lần chạy đầu, máy chủ nạp `web/data/sites.json` vào cơ sở dữ liệu `data/app.db` và tạo tài khoản quản trị từ `ADMIN_USER` / `ADMIN_PASSWORD`. Sau đó dữ liệu sống trong `data/app.db`; `sites.json` chỉ dùng để nạp lần đầu hoặc nạp lại bằng `python -m server.cli import-json web/data/sites.json` (xóa dữ liệu hiện có). Có thể bỏ `ADMIN_PASSWORD` khỏi `.env` sau khi đã đăng nhập được.
+
+`make static` vẫn chạy bản đồ chỉ đọc bằng `http.server` (không có quản trị, VR 360 và AI).
+
+## Quản trị (`/admin`)
+
+- **Vai trò**: quản trị viên sửa mọi thứ; biên tập viên chỉ sửa các trường được bật "Biên tập viên sửa" (mặc định VR 360, ghi chú, dùng chung).
+- **Trạm**: tìm, lọc, thêm, sửa, xóa, ẩn khỏi bản đồ. Công nghệ, nhóm độ cao và "dùng chung vị trí" được tính lại khi sửa.
+- **VR 360**: trường `vr360` là đường link `http(s)`. Nhập từng trạm hoặc dán hàng loạt ở tab "Nhập VR 360" (mỗi dòng `mã trạm, link`). Trạm có VR 360 hiện huy hiệu mắt trên bản đồ và nút "Xem VR 360" mở khung nhúng. Nếu trang VR chặn nhúng khung, dùng liên kết "Mở tab mới" trong cửa sổ đó.
+- **Trường dữ liệu**: bật/tắt công khai từng trường (trường ẩn không có trong API công khai, popup, bộ lọc), đổi nhãn, thêm hoặc xóa trường bổ sung. Trường gốc chỉ ẩn được, không xóa.
+- **Tài khoản** và **nhật ký** thao tác (ai sửa gì, lúc nào) chỉ dành cho quản trị viên.
+
+## Tích hợp Gemini
+
+Đặt `GEMINI_API_KEY` trong `.env` (khóa chỉ nằm ở máy chủ, không bao giờ gửi xuống trình duyệt; `.env` đã nằm trong `.gitignore`). Khi có khóa, hiện nút "Hỏi AI":
+
+- **Hỏi đáp và lọc bản đồ**: Gemini chỉ chuyển câu hỏi thành bộ lọc có kiểm tra; máy chủ tự đếm trên dữ liệu công khai rồi Gemini diễn đạt kết quả, nên số liệu không bị bịa. Kết quả lọc được áp lên bản đồ.
+- **Tóm tắt** một trạm (trong popup) hoặc một khu vực (trong "Quanh bạn"). Chỉ số liệu tổng hợp được gửi cho Gemini; vị trí của bạn không bao giờ được gửi.
+- Giới hạn 20 câu hỏi mỗi phút cho mỗi địa chỉ IP. Có thể đổi mô hình bằng `GEMINI_MODEL`.
+
+## Điểm cuối API
+
+Công khai: `GET /api/sites`, `GET /api/config`, `POST /api/ai/ask`, `POST /api/ai/summary`. Quản trị (cần đăng nhập, gửi kèm header `x-requested-with: fetch`): `/api/auth/*`, `/api/admin/sites`, `/api/admin/vr360/import`, `/api/admin/fields`, `/api/admin/users`, `/api/admin/audit`, `/api/admin/stats`, `/api/admin/export.csv`. Tài liệu tương tác tại `/api/docs`.
+
+Khi chạy bằng máy chủ này, `/data/*` bị chặn để tệp `sites.json` gốc không lộ các trường đã ẩn.
+
+## Bảo mật khi triển khai
+
+Mặc định máy chủ chỉ nghe `127.0.0.1`. Nếu mở cho mạng nội bộ (`--host 0.0.0.0`) hoặc internet, hãy đặt sau HTTPS (nginx, Caddy…) và đặt `COOKIE_SECURE=1`. Mật khẩu băm bằng scrypt, đăng nhập sai 5 lần bị khóa 5 phút, phiên hết hạn sau 12 giờ.
 
 ## Cập nhật dữ liệu
 
@@ -34,6 +64,10 @@ Cột pipeline đọc: `ID, SITE_NAME, OPERATOR, LONGITUDE, LATITUDE, PRECINCT, 
 Bản đồ tràn màn hình với bảng điều khiển nổi (trên điện thoại là bảng trượt từ đáy). Thanh "Tô màu theo" ở phía trên bản đồ đổi cách tô điểm theo danh mục; màu rực chỉ dành cho dữ liệu (nhà mạng, loại trạm…), phần giao diện giữ tông xanh dầu trung tính. Họ chữ Be Vietnam Pro (giấy phép OFL) được đặt sẵn trong `web/vendor/fonts/`, không cần internet để tải font.
 
 Logo các nhà mạng nằm trong `web/img/logos/` (đã cắt viền trắng); chúng thuộc về chủ sở hữu thương hiệu và chỉ dùng để nhận diện nhà mạng trên bản đồ. Muốn đổi logo, thay tệp cùng tên (viettel, vinaphone, mobifone, vietnamobile, gtel).
+
+## Hướng dẫn sử dụng trên bản đồ
+
+Lần đầu mở trang có hướng dẫn từng bước dạng làm nổi bật; bấm nút `?` ở đầu bảng điều khiển để xem lại.
 
 ## Tìm trạm quanh vị trí của bạn
 
@@ -68,21 +102,24 @@ Quy tắc làm sạch tọa độ: nếu kinh độ < 20 và vĩ độ > 100 th�
 ## Cấu trúc
 
 ```
-bts-map-lamdong/
-├── data/raw/            tệp Excel nguồn
-├── pipeline/build_data.py
-├── tests/test_pipeline.py   make test
+├── data/raw/              tệp Excel nguồn; data/app.db là cơ sở dữ liệu (cả hai không lên GitHub)
+├── pipeline/build_data.py Excel → sites.json
+├── server/                FastAPI: app.py (API), sites.py (nghiệp vụ trạm), ai.py (Gemini),
+│                          security.py, db.py, cli.py (tạo tài khoản, nạp dữ liệu)
+├── tests/                 test_pipeline.py, test_server.py, test_ai.py   (make test)
 ├── web/
-│   ├── index.html, css/app.css, js/app.js
-│   ├── data/            sites.json, sites_clean.xlsx (do pipeline tạo)
-│   └── vendor/leaflet/  Leaflet 1.9.4
-├── Makefile
-└── requirements.txt
+│   ├── index.html, admin.html
+│   ├── css/app.css, css/admin.css
+│   ├── js/app.js (bản đồ), markers.js (ký hiệu trạm), tour.js (hướng dẫn), admin.js
+│   ├── data/sites.json    do pipeline tạo
+│   └── vendor/            Leaflet, font
+├── .env.example           mẫu cấu hình (sao chép thành .env)
+└── Makefile, requirements.txt
 ```
 
 ## Triển khai
 
-`web/` là thư mục tĩnh: đưa nguyên thư mục lên bất kỳ máy chủ web nào (Nginx, IIS, GitHub Pages…). Dữ liệu trạm nằm trong `web/data/sites.json`, hãy cân nhắc quyền truy cập nếu thông tin hạ tầng là nội bộ.
+Chạy `python -m server --host 0.0.0.0 --port 8080` sau một reverse proxy HTTPS và đặt `COOKIE_SECURE=1`. Sao lưu `data/app.db` (SQLite, chế độ WAL: sao chép cả `app.db-wal` nếu máy chủ đang chạy, hoặc dùng `sqlite3 data/app.db ".backup bak.db"`). Thông tin hạ tầng mạng có thể nhạy cảm: chỉ mở cho người cần dùng.
 
 ## Hướng phát triển
 

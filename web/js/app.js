@@ -29,6 +29,8 @@
   const typeDim = DIMS.find((d) => d.key === 'type');
 
   let rows = [];
+  let aiIds = null;
+  let aiOn = false;
   let fieldLabels = {};
   let shown = [];
   let here = null;
@@ -70,12 +72,13 @@
       (r.height == null ? '' : dd('Độ cao cột', r.height ? `${r.height} m (${r.height_group})` : 'Không có')) + dd('Dùng chung (khai báo)', r.sharing) +
       dd('Dùng chung vị trí', r.colocated ? 'Có, trong 50 m' : 'Không') + extra +
       dd('Tọa độ', `${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}${r.fixed ? ' (đã sửa đảo)' : ''}`) + dd('ID', r.id) +
-      `</dl><a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">Mở trong Google Maps</a></div>`;
+      `</dl><a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">Mở trong Google Maps</a>${aiOn ? `<button class="aisum" data-kind="site" data-id="${r.id}">✦ Tóm tắt bằng AI</button><div class="aisum-out"></div>` : ''}</div>`;
   }
 
+  const toEl = (html) => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
   const anchorY = () => -(sites.metrics().ay + 2);
   function openSite(r) {
-    const pop = L.popup({ ...POPUP_OPT(), offset: [0, anchorY()] }).setLatLng([r.lat, r.lon]).setContent(popup(r));
+    const pop = L.popup({ ...POPUP_OPT(), offset: [0, anchorY()] }).setLatLng([r.lat, r.lon]).setContent(toEl(popup(r)));
     pop._r = r;
     tip.remove();
     pop.openOn(map);
@@ -118,6 +121,7 @@
   });
 
   function passes(r, skipKey) {
+    if (aiIds && !aiIds.has(r.id)) return false;
     for (const d of DIMS) if (d.key !== skipKey && !active[d.key].has(d.get(r))) return false;
     const q = $('q').value.trim().toLowerCase();
     return !q || r.name.toLowerCase().includes(q) || r.area.toLowerCase().includes(q);
@@ -196,7 +200,7 @@
       }
     });
     $('reset').addEventListener('click', () => {
-      $('q').value = '';
+      $('q').value = ''; aiIds = null;
       DIMS.forEach((d) => { active[d.key] = new Set(d.values); });
       render(); fit();
     });
@@ -266,6 +270,7 @@
         `<div><div class="num">${fmt(total)}</div><div class="cap">trạm trong bán kính ${radiusKm} km</div></div></div>` +
         `<div class="stack" role="img" aria-label="Tỷ lệ trạm theo nhà mạng">${ops.map((v) => `<i style="width:${(byOp[v] / total) * 100}%;background:${opDim.colors[v]}" title="${esc(v)}"></i>`).join('')}</div>` +
         `<ul class="ops">${ops.map((v) => `<li><i class="dot" style="background:${opDim.colors[v]}"></i><span class="opn">${logo(v, 'md')}</span><span class="n">${fmt(byOp[v])}</span><span class="p">${Math.round((byOp[v] / total) * 100)}%</span></li>`).join('')}</ul>` +
+        (aiOn ? '<button class="aisum" data-kind="area">✦ Tóm tắt khu vực bằng AI</button><div class="aisum-out"></div>' : '') +
         (typeDim.values ? `<h3 class="sub3">Loại trạm</h3><p class="types">${typeDim.values.filter((v) => byType[v]).map((v) => `${esc(v)} ${fmt(byType[v])}`).join(', ')}</p>` : '') +
         `<h3 class="sub3">Gần nhất</h3><ul class="nearest">${inside.slice(0, 8).map((x, i) => `<li><button data-i="${i}"><i class="dot" style="background:${opDim.colors[x.r.operator] || '#999'}"></i><span class="nm">${esc(x.r.name)}<small>${esc(x.r.operator)}</small></span><span class="d">${x.d.toFixed(2)} km</span></button></li>`).join('')}</ul>`;
     } else {
@@ -325,6 +330,58 @@
     map.on('click', (e) => { if (picking) { setPicking(false); setHere(e.latlng.lat, e.latlng.lng, null); } });
   }
 
+  async function postJson(path, body) {
+    const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Có lỗi xảy ra');
+    return j;
+  }
+  const hereBody = () => (here ? { lat: here.lat, lon: here.lon } : {});
+
+  function setAiIds(ids, label) {
+    aiIds = ids ? new Set(ids) : null;
+    $('aiTag').hidden = !aiIds;
+    if (aiIds) $('aiTagTxt').textContent = `Lọc bởi AI: ${fmt(ids.length)} trạm`;
+    render(); if (aiIds && shown.length) fit();
+  }
+
+  function bindAI() {
+    const out = $('aiOut'), panel = $('ai');
+    const sugg = ['Có bao nhiêu trạm Viettel 4G?', 'Trạm VinaPhone cao trên 30 m', 'Các trạm có VR 360', 'Trạm gần tôi nhất'];
+    $('aiSug').innerHTML = sugg.map((s) => `<button type="button">${esc(s)}</button>`).join('');
+    $('aiBtn').hidden = false;
+    $('aiBtn').addEventListener('click', () => { panel.hidden = !panel.hidden; if (!panel.hidden) $('aiQ').focus(); });
+    $('aiClose').addEventListener('click', () => { panel.hidden = true; });
+    $('aiSug').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { $('aiQ').value = b.textContent; $('aiForm').requestSubmit(); } });
+    $('aiTagX').addEventListener('click', () => setAiIds(null));
+    $('aiForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const q = $('aiQ').value.trim(); if (!q) return;
+      out.className = 'ai-out'; out.innerHTML = '<span class="wait">Đang hỏi Gemini…</span>'; $('aiGo').disabled = true;
+      try {
+        const r = await postJson('api/ai/ask', { question: q, here: hereBody() });
+        out.textContent = r.answer;
+        if (r.ids) {
+          setAiIds(r.ids);
+          const m = document.createElement('span'); m.className = 'meta'; m.textContent = r.ids.length ? `Đã lọc ${fmt(r.ids.length)} trạm trên bản đồ.` : 'Không có trạm nào khớp.'; out.append(m);
+        }
+      } catch (err) { out.className = 'ai-out bad'; out.textContent = err.message; }
+      $('aiGo').disabled = false;
+    });
+    const runSummary = async (b) => {
+      if (b.disabled) return;
+      const box = b.nextElementSibling; b.disabled = true; box.className = 'aisum-out'; box.textContent = 'Đang tóm tắt…';
+      try {
+        const body = b.dataset.kind === 'site' ? { kind: 'site', id: b.dataset.id } : { kind: 'area', ...hereBody(), radius_km: radiusKm };
+        box.textContent = (await postJson('api/ai/summary', body)).text;
+      } catch (err) { box.className = 'aisum-out bad'; box.textContent = err.message; }
+      b.disabled = false;
+      if (map._popup) map._popup.update();
+    };
+    $('nearRes').addEventListener('click', (e) => { const b = e.target.closest('.aisum'); if (b) runSummary(b); });
+    map.on('popupopen', (e) => e.popup.getElement().querySelectorAll('.aisum').forEach((b) => b.addEventListener('click', () => runSummary(b))));
+  }
+
   renderEmpty();
   const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
   Promise.all([
@@ -334,7 +391,9 @@
     .then(([data, cfg]) => {
       rows = data;
       cfg.fields.forEach((f) => { fieldLabels[f.key] = f.label; });
+      aiOn = !!cfg.ai;
       buildUI(); bindUI(); bindNear(); render(); fit();
+      if (aiOn) bindAI();
       $('helpBtn').addEventListener('click', Tour.start);
       if (!Tour.seen()) setTimeout(Tour.start, 600);
     })

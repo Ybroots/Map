@@ -22,7 +22,10 @@
       <h1>Trạm sóng Lâm Đồng</h1>
       <p id="srcinfo"></p>
     </div>
-    <button class="help" id="helpBtn" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">?</button>
+    <div class="hbtns">
+      <button class="aibtn" id="aiBtn" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2l1.7 4.6L16 8.3l-4.3 1.7L10 14.6 8.3 10 4 8.3l4.3-1.7z" fill="currentColor"/><path d="M15.5 12.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" fill="currentColor"/></svg>Hỏi AI</button>
+      <button class="help" id="helpBtn" aria-label="Hướng dẫn sử dụng" title="Hướng dẫn sử dụng">?</button>
+    </div>
     <label class="search">
       <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13 13l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
       <input type="search" id="q" placeholder="Tìm tên trạm hoặc xã, phường" aria-label="Tìm tên trạm hoặc xã, phường" autocomplete="off">
@@ -56,6 +59,7 @@
 
       <section class="sec" id="filters">
         <div class="sec-h"><h2>Bộ lọc</h2><button class="link" id="reset">Bỏ mọi bộ lọc</button></div>
+        <div class="aitag" id="aiTag" hidden><span id="aiTagTxt"></span><button class="link" id="aiTagX">Bỏ lọc AI</button></div>
         <div id="groups"></div>
         <div class="row tools">
           <button class="btn" id="fit">Xem toàn bộ</button>
@@ -80,6 +84,16 @@
 <button class="fab" id="fab" aria-label="Định vị tôi">
   <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 1.5v3.3M10 15.2v3.3M1.5 10h3.3M15.2 10h3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
 </button>
+
+<section class="ai" id="ai" hidden aria-label="Hỏi AI">
+  <div class="ai-h"><b>Hỏi AI về trạm sóng</b><button class="vr-x ai-x" id="aiClose" aria-label="Đóng">×</button></div>
+  <form class="ai-f" id="aiForm">
+    <input type="text" id="aiQ" maxlength="400" placeholder="Ví dụ: trạm 4G của VinaPhone cao trên 30 m" aria-label="Câu hỏi" autocomplete="off">
+    <button class="btn primary" id="aiGo">Hỏi</button>
+  </form>
+  <div class="ai-s" id="aiSug"></div>
+  <div class="ai-out" id="aiOut" role="status" aria-live="polite"></div>
+</section>
 
 <div class="vr" id="vr" hidden role="dialog" aria-modal="true" aria-labelledby="vrTitle">
   <div class="vr-box">

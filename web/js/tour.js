@@ -71,7 +71,7 @@
 
   function start() {
     if (card) return;
-    steps = STEPS.filter((s) => $(s.el));
+    steps = STEPS.filter((s) => { const e = $(s.el); return e && e.getClientRects().length; });
     if (!steps.length) return;
     i = 0; build(); show();
     document.addEventListener('keydown', onKey); addEventListener('resize', onResize);
