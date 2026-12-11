@@ -335,6 +335,8 @@
       rows = data;
       cfg.fields.forEach((f) => { fieldLabels[f.key] = f.label; });
       buildUI(); bindUI(); bindNear(); render(); fit();
+      $('helpBtn').addEventListener('click', Tour.start);
+      if (!Tour.seen()) setTimeout(Tour.start, 600);
     })
     .catch((e) => {
       $('srcinfo').textContent = 'Không tải được dữ liệu';
