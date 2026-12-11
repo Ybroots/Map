@@ -163,6 +163,7 @@
       const btn = document.querySelector(`[data-all="${d.key}"]`);
       if (btn) btn.textContent = active[d.key].size === d.values.length ? 'Bỏ chọn' : 'Chọn tất cả';
     });
+    const vb = $('vrOnly'); if (vb) vb.setAttribute('aria-pressed', active.vr.size === 1 && active.vr.has('Có'));
     const nOff = DIMS.filter((d) => !['operator', 'vr'].includes(d.key) && active[d.key].size !== d.values.length).length;
     const mb = $('moreBadge'); if (mb) { mb.hidden = !nOff; mb.textContent = nOff; }
   }
@@ -182,7 +183,9 @@
       d.values.map((v) => `<button class="chip${d.key === 'operator' ? ' has-logo' : ''}" aria-pressed="true" data-dim="${d.key}" data-val="${esc(v)}" aria-label="${esc(v)}"><i class="dot" style="background:${d.colors[v]}"></i>${d.key === 'operator' ? logo(v) : esc(v)}<em></em></button>`).join('') +
       '</div></div>';
     const MAIN = ['operator', 'vr'];
-    $('groups').innerHTML = DIMS.filter((d) => MAIN.includes(d.key)).map(grpHtml).join('') +
+    const nVr = rows.filter((r) => r.vr360).length;
+    $('vrOnly').hidden = !nVr; $('vrOnlyN').textContent = fmt(nVr);
+    $('groups').innerHTML = DIMS.filter((d) => d.key === 'operator').map(grpHtml).join('') +
       `<details class="morefilters" id="more"><summary>Lọc thêm<em id="moreBadge" hidden></em></summary>${DIMS.filter((d) => !MAIN.includes(d.key)).map(grpHtml).join('')}</details>`;
     $('baseSeg').innerHTML = BASES.map((b) => `<button role="radio" aria-checked="${b === curBase}" data-key="${b.key}">${esc(b.label)}</button>`).join('');
     $('radiusSeg').innerHTML = RADII.map((k) => `<button role="radio" aria-checked="${k === radiusKm}" data-km="${k}">${k} km</button>`).join('');
@@ -283,6 +286,11 @@
         render();
       }
     });
+    $('vrOnly').addEventListener('click', () => {
+      const on = $('vrOnly').getAttribute('aria-pressed') === 'true';
+      active.vr = new Set(on ? ['Có', 'Chưa có'] : ['Có']);
+      render(); if (!on && shown.length) fit();
+    });
     $('reset').addEventListener('click', () => {
       $('q').value = ''; aiIds = null;
       DIMS.forEach((d) => { active[d.key] = new Set(d.values); });
@@ -309,7 +317,7 @@
       if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { e.preventDefault(); $('q').focus(); }
     });
     $('fit').addEventListener('click', fit);
-    $('csv').addEventListener('click', exportCsv);
+    $('csv').addEventListener('click', () => exportCsv());
     $('share').addEventListener('click', async () => {
       clearTimeout(hashTimer); flushHash();
       const b = $('share'), old = b.textContent;
@@ -320,16 +328,45 @@
   }
 
   const fit = () => { if (shown.length) map.fitBounds(L.latLngBounds(shown.map((r) => [r.lat, r.lon])), { padding: [40, 40] }); };
-  const setSheet = (open) => { $('panel').classList.toggle('open', open); $('sheetBtn').setAttribute('aria-expanded', open); };
+  const setSheet = (open, h) => {
+    const pn = $('panel');
+    pn.classList.toggle('open', open); $('sheetBtn').setAttribute('aria-expanded', open);
+    if (open && h) pn.style.height = h + 'px'; else pn.style.height = '';
+  };
+  const phoneNow = () => window.matchMedia('(max-width:760px)').matches;
+  function bindSheetDrag() {
+    const btn = $('sheetBtn'), pn = $('panel');
+    let sy = 0, sh = 0, moved = false, drag = false;
+    btn.addEventListener('pointerdown', (e) => { if (!phoneNow()) return; drag = true; moved = false; sy = e.clientY; sh = pn.offsetHeight; btn.setPointerCapture(e.pointerId); });
+    btn.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dy = e.clientY - sy;
+      if (Math.abs(dy) > 6) moved = true;
+      if (!moved) return;
+      const h = Math.max(60, Math.min(innerHeight * 0.88, sh - dy));
+      pn.style.transition = 'none'; pn.style.height = h + 'px'; pn.classList.toggle('open', h > 110);
+    });
+    const end = () => {
+      if (!drag) return; drag = false; pn.style.transition = '';
+      if (!moved) return;
+      const h = pn.offsetHeight;
+      if (h < 110) setSheet(false); else setSheet(true, h < innerHeight * 0.6 ? Math.round(innerHeight * 0.42) : Math.round(innerHeight * 0.84));
+      setTimeout(() => { moved = false; }, 0);
+    };
+    btn.addEventListener('pointerup', end); btn.addEventListener('pointercancel', end);
+    btn.addEventListener('click', (e) => { if (moved) { e.stopImmediatePropagation(); return; } }, true);
+  }
 
-  function exportCsv() {
-    const head = ['ID', 'Tên trạm', 'Nhà mạng', 'Tỉnh cũ', 'Xã, phường', 'Vĩ độ', 'Kinh độ', 'Công nghệ', 'Độ cao (m)', 'Loại trạm', 'Dùng chung vị trí'];
+  function exportCsv(list, name, withDist) {
+    list = Array.isArray(list) ? list : shown.map((r) => ({ r }));
+    const head = ['ID', 'Tên trạm', 'Nhà mạng', 'Tỉnh cũ', 'Xã, phường', 'Vĩ độ', 'Kinh độ', 'Công nghệ', 'Độ cao (m)', 'Loại trạm', 'Dùng chung vị trí', ...(rows.some((r) => r.vr360) ? ['VR 360'] : []), ...(withDist ? ['Cách (km)'] : [])];
+    const hasVr = rows.some((r) => r.vr360);
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = [head.map(q).join(',')].concat(shown.map((r) =>
-      [r.id, r.name, r.operator, r.province, r.area, r.lat, r.lon, r.tech_combo, r.height, r.type, r.colocated ? 'Có' : 'Không'].map(q).join(',')));
+    const lines = [head.map(q).join(',')].concat(list.map(({ r, d }) =>
+      [r.id, r.name, r.operator, r.province, r.area, r.lat, r.lon, r.tech_combo, r.height, r.type, r.colocated ? 'Có' : 'Không', ...(hasVr ? [r.vr360 || ''] : []), ...(withDist ? [d.toFixed(3)] : [])].map(q).join(',')));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
-    a.download = 'tram_song_loc.csv';
+    a.download = name || 'tram_song_loc.csv';
     a.click();
   }
 
@@ -362,7 +399,7 @@
     if (fly) {
       const phone = window.matchMedia('(max-width:760px)').matches;
       const pad = phone && $('panel').classList.contains('open')
-        ? { paddingTopLeft: [16, 112], paddingBottomRight: [16, Math.round(window.innerHeight * 0.52) + 16] }
+        ? { paddingTopLeft: [16, 112], paddingBottomRight: [16, $('panel').offsetHeight + 16] }
         : { padding: [40, 40] };
       map.fitBounds(L.latLng(c).toBounds(radiusKm * 2000), pad);
     }
@@ -378,9 +415,10 @@
         `<div><div class="num">${fmt(total)}</div><div class="cap">trạm trong bán kính ${radiusKm} km</div></div></div>` +
         `<div class="stack" role="img" aria-label="Tỷ lệ trạm theo nhà mạng">${ops.map((v) => `<i style="width:${(byOp[v] / total) * 100}%;background:${opDim.colors[v]}" title="${esc(v)}"></i>`).join('')}</div>` +
         `<ul class="ops">${ops.map((v) => `<li><i class="dot" style="background:${opDim.colors[v]}"></i><span class="opn">${logo(v, 'md')}</span><span class="n">${fmt(byOp[v])}</span><span class="p">${Math.round((byOp[v] / total) * 100)}%</span></li>`).join('')}</ul>` +
+        `<button class="aisum" data-csv>⬇ Tải danh sách ${fmt(total)} trạm (CSV)</button>` +
         (aiOn ? '<button class="aisum" data-kind="area">✦ Tóm tắt khu vực bằng AI</button><div class="aisum-out"></div>' : '') +
         (typeDim.values ? `<h3 class="sub3">Loại trạm</h3><p class="types">${typeDim.values.filter((v) => byType[v]).map((v) => `${esc(v)} ${fmt(byType[v])}`).join(', ')}</p>` : '') +
-        `<h3 class="sub3">Gần nhất</h3><ul class="nearest">${inside.slice(0, 8).map((x, i) => `<li><button data-i="${i}"><i class="dot" style="background:${opDim.colors[x.r.operator] || '#999'}"></i><span class="nm">${esc(x.r.name)}<small>${esc(x.r.operator)}</small></span><span class="d">${x.d.toFixed(2)} km</span></button></li>`).join('')}</ul>`;
+        `<h3 class="sub3">Gần nhất</h3><ul class="nearest">${inside.slice(0, 8).map((x, i) => `<li><button data-i="${i}"><i class="dot" style="background:${opDim.colors[x.r.operator] || '#999'}"></i><span class="nm">${esc(x.r.name)}${x.r.vr360 ? '<b class="vrtag">VR</b>' : ''}<small>${esc(x.r.operator)}</small></span><span class="d">${x.d.toFixed(2)} km</span></button></li>`).join('')}</ul>`;
     } else {
       html = `<div class="hero"><svg class="rings" viewBox="0 0 92 92" aria-hidden="true"><circle class="r" cx="46" cy="46" r="43" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="46" cy="46" r="4.5" fill="#0a6e78"/></svg>` +
         `<div><div class="num">0</div><div class="cap">trạm trong bán kính ${radiusKm} km</div></div></div>` +
@@ -403,6 +441,7 @@
       radiusKm = +b.dataset.km; setChecked($('radiusSeg'), b); updateNear(true);
     });
     $('nearRes').addEventListener('click', (e) => {
+      if (e.target.closest('[data-csv]')) { exportCsv(inside, `tram_quanh_ban_${radiusKm}km.csv`, true); return; }
       const b = e.target.closest('button[data-i]'); if (!b) return;
       const x = inside[+b.dataset.i]; if (!x) return;
       map.setView([x.r.lat, x.r.lon], Math.max(map.getZoom(), 15));
@@ -501,7 +540,7 @@
       rows.forEach((r) => { r._n = fold(r.name); r._a = fold(r.area); });
       cfg.fields.forEach((f) => { fieldLabels[f.key] = f.label; });
       aiOn = !!cfg.ai;
-      buildUI(); bindUI(); bindNear();
+      buildUI(); bindUI(); bindNear(); bindSheetDrag();
       const st = readHash();
       render();
       if (st.view) map.setView([st.view[0], st.view[1]], st.view[2], { animate: false }); else fit();

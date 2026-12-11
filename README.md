@@ -72,6 +72,8 @@ Lần đầu mở trang có hướng dẫn từng bước dạng làm nổi bậ
 - **Gom nhóm**: ở mức zoom xa, trạm gom thành vòng tròn có số trạm và tỷ lệ màu; bấm vào để phóng to.
 - **Tìm kiếm**: gõ không dấu cũng được (`gia hiep`), có gợi ý xã, phường và trạm; phím `/` nhảy vào ô tìm, `Enter` xem toàn bộ kết quả.
 - **Lọc**: nhà mạng và VR 360 ở ngoài, các nhóm còn lại nằm trong "Lọc thêm" (có số nhóm đang lọc). Biểu tượng `i` giải thích độ tin cậy của dữ liệu.
+- **VR 360**: nút "Chỉ trạm có VR 360" lọc nhanh; trạm có VR hiện thêm nhãn `VR` trong danh sách "Gần nhất".
+- **Quanh bạn**: nút "Tải danh sách … (CSV)" xuất các trạm trong bán kính kèm khoảng cách. Trên điện thoại, kéo thanh tay nắm của bảng để thu gọn, nửa màn hình hoặc gần đầy màn hình.
 - **Chia sẻ**: bộ lọc, kiểu tô màu và vị trí xem được lưu vào địa chỉ trang; nút "Sao chép liên kết" gửi đúng góc nhìn cho đồng nghiệp. Vị trí của bạn không nằm trong liên kết.
 
 ## Tìm trạm quanh vị trí của bạn
