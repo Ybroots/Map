@@ -143,23 +143,23 @@ h1,h2,h3,p{margin:0}
 }
 @media (max-width:760px){
   #dock{top:8px;left:8px;right:8px;bottom:0;width:auto}
-  .head{grid-template-columns:36px 1fr;padding:8px;row-gap:0}
+  .head{grid-template-columns:36px 1fr auto;padding:8px;row-gap:0;column-gap:8px}
   .title{display:none}
-  .head{grid-template-columns:36px 1fr}
-  .search{grid-column:2}
+  .search{grid-column:2;grid-row:1}
+  .hbtns{grid-column:3;grid-row:1}
   #panel{position:fixed;left:0;right:0;bottom:0;border-radius:16px 16px 0 0;max-height:52vh;flex:none;transition:none}
   .sheet-h{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;border:0;background:none;padding:8px 16px 10px;font-weight:600}
   .grab{width:36px;height:4px;border-radius:2px;background:var(--line)}
   .body{display:none}
   #panel.open .body{display:block}
   #panel.open{height:52vh}
-  .colorby{top:62px;left:8px;right:8px}
+  .colorby{top:70px;left:8px;right:8px}
   .colorby .seg{max-width:100%}
   #rside{right:8px;bottom:64px}
   .fab{display:flex;align-items:center;justify-content:center;position:fixed;z-index:950;right:8px;bottom:128px;width:48px;height:48px;border-radius:50%;border:0;background:var(--accent);color:#fff;box-shadow:var(--shadow)}
   .fab svg{width:22px;height:22px}
   .legend{display:none}
-  .leaflet-top.leaflet-right{top:112px;right:8px}
+  .leaflet-top.leaflet-right{top:122px;right:8px}
   .hero{grid-template-columns:76px 1fr}
   .rings{width:76px;height:76px}
 }
