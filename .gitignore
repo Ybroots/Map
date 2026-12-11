@@ -7,3 +7,8 @@ __pycache__/
 data/raw/*.xlsx
 web/data/*.json
 web/data/*.xlsx
+
+# Cơ sở dữ liệu và khóa bí mật: không bao giờ đưa lên repo
+data/*.db
+data/*.db-*
+.env
