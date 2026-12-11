@@ -68,6 +68,30 @@
     return cv;
   }
 
+  const CLUSTER_Z = 12;
+
+  function drawCluster(ctx, c) {
+    const n = c.g.length, rad = Math.min(30, 15 + 5.5 * Math.log10(n)), ring = 5.5;
+    const cnt = new Map();
+    for (const v of c.g) cnt.set(v.it.color, (cnt.get(v.it.color) || 0) + 1);
+    ctx.save();
+    ctx.shadowColor = 'rgba(8,24,36,.5)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y, rad + 2, 0, 7); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    let a0 = -Math.PI / 2;
+    for (const [col, k] of [...cnt].sort((a, b) => b[1] - a[1])) {
+      const a1 = a0 + (k / n) * Math.PI * 2;
+      ctx.beginPath(); ctx.arc(c.x, c.y, rad - ring / 2, a0, a1); ctx.strokeStyle = col; ctx.lineWidth = ring; ctx.stroke();
+      a0 = a1;
+    }
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(c.x, c.y, rad - ring, 0, 7); ctx.fill();
+    ctx.fillStyle = '#10293a'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${n >= 1000 ? 11 : 12.5}px "Be Vietnam Pro", system-ui, sans-serif`;
+    ctx.fillText(n >= 1000 ? (n / 1000).toFixed(1).replace('.', ',') + 'k' : String(n), c.x, c.y + 0.5);
+    ctx.restore();
+    return rad + 2;
+  }
+
   const SiteRenderer = L.Renderer.extend({
     options: { padding: 0.3 },
     initialize(opts) { L.Renderer.prototype.initialize.call(this, opts); this.items = []; this.state = () => 'n'; this.selected = null; },
@@ -103,14 +127,33 @@
         vis.push({ it, p, s: this.state(it.r) });
       }
       const rank = { o: 0, n: 1, i: 2 };
-      vis.sort((a, c) => rank[a.s] - rank[c.s] || (a.it.r.vr360 ? 1 : 0) - (c.it.r.vr360 ? 1 : 0) || a.p.y - c.p.y);
-      for (const v of vis) {
+      const z = map.getZoom();
+      let singles = vis;
+      const clusters = [];
+      if (z <= CLUSTER_Z) {
+        const cell = z <= 10 ? 64 : 50, grid = new Map();
+        for (const v of vis) { const k = Math.floor(v.p.x / cell) + ':' + Math.floor(v.p.y / cell); (grid.get(k) || grid.set(k, []).get(k)).push(v); }
+        singles = [];
+        for (const g of grid.values()) {
+          if (g.length === 1) { singles.push(g[0]); continue; }
+          let x = 0, y = 0; for (const v of g) { x += v.p.x; y += v.p.y; }
+          clusters.push({ g, x: x / g.length, y: y / g.length, s: g.some((v) => v.s === 'i') ? 'i' : g.every((v) => v.s === 'o') ? 'o' : 'n' });
+        }
+      }
+      singles.sort((a, c) => rank[a.s] - rank[c.s] || (a.it.r.vr360 ? 1 : 0) - (c.it.r.vr360 ? 1 : 0) || a.p.y - c.p.y);
+      for (const v of singles) {
         const sc = v.s === 'o' ? 0.78 : v.s === 'i' ? 1.12 : 1;
         const sp = sprite(lv, v.it.color, !!v.it.r.vr360);
         ctx.globalAlpha = v.s === 'o' ? 0.32 : 1;
         const w = sz.w * sc, h = sz.h * sc;
         ctx.drawImage(sp, v.p.x - w / 2, v.p.y - sz.ay * sc, w, h);
         this.hits.push({ r: v.it.r, x: v.p.x, y: v.p.y - (lv === 3 ? 26 * sc : 0), sc });
+      }
+      clusters.sort((a, c) => rank[a.s] - rank[c.s]);
+      for (const c of clusters) {
+        ctx.globalAlpha = c.s === 'o' ? 0.4 : 1;
+        const rad = drawCluster(ctx, c);
+        this.hits.push({ cluster: c.g.map((v) => v.it.r), x: c.x, y: c.y, sc: 1, hr: rad });
       }
       ctx.globalAlpha = 1;
       const sel = this.selected && vis.find((v) => v.it.r === this.selected);
@@ -127,7 +170,7 @@
       let best = null, bd = Infinity;
       for (let i = this.hits.length - 1; i >= 0; i--) {
         const h = this.hits[i], d = Math.hypot(h.x - p.x, h.y - p.y);
-        if (d <= hit * h.sc + 2 && d < bd) { bd = d; best = h; }
+        if (d <= (h.hr || hit * h.sc) + 2 && d < bd) { bd = d; best = h; }
       }
       return best;
     },

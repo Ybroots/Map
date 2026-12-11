@@ -88,7 +88,14 @@
   map.on('click', (e) => {
     if (picking) return;
     const h = sites.pick(e.latlng);
-    if (h) openSite(h.r);
+    if (!h) return;
+    if (h.cluster) {
+      const bb = L.latLngBounds(h.cluster.map((r) => [r.lat, r.lon]));
+      const dense = bb.getNorthEast().distanceTo(bb.getSouthWest()) < 30;
+      if (dense) map.setView(bb.getCenter(), Math.min(map.getMaxZoom(), 17)); else map.fitBounds(bb, { padding: [60, 60], maxZoom: 16 });
+      return;
+    }
+    openSite(h.r);
   });
   let hoverReq = 0;
   map.on('mousemove', (e) => {
@@ -97,7 +104,8 @@
       hoverReq = 0;
       const h = picking ? null : sites.pick(e.latlng);
       map.getContainer().classList.toggle('over-site', !!h);
-      if (h && !map._popup) tip.setLatLng([h.r.lat, h.r.lon]).setContent(esc(h.r.name)).options.offset = [0, anchorY()], tip.addTo(map);
+      if (h && h.cluster) { tip.setLatLng(e.latlng).setContent(`${fmt(h.cluster.length)} trạm · bấm để phóng to`).options.offset = [0, -(h.hr + 4)]; tip.addTo(map); }
+      else if (h && !map._popup) tip.setLatLng([h.r.lat, h.r.lon]).setContent(esc(h.r.name)).options.offset = [0, anchorY()], tip.addTo(map);
       else tip.remove();
     });
   });
