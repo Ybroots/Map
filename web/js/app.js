@@ -17,6 +17,8 @@
       colors: { '5G': '#c2185b', '4G': '#1565c0', '3G': '#2e7d32', '2G': '#f9a825', 'Không có cờ': '#9e9e9e' } },
     { key: 'height_group', label: 'Độ cao cột', order: ['< 12 m', '12–30 m', '30–45 m', '≥ 45 m', 'Không có (0)'],
       colors: { '< 12 m': '#fdd835', '12–30 m': '#7cb342', '30–45 m': '#1e88e5', '≥ 45 m': '#d81b60', 'Không có (0)': '#9e9e9e' } },
+    { key: 'vr', label: 'VR 360', order: ['Có', 'Chưa có'], colors: { Có: '#0a6e78', 'Chưa có': '#b8bfc5' },
+      get: (r) => (r.vr360 ? 'Có' : 'Chưa có') },
     { key: 'colocated', label: 'Dùng chung vị trí', order: ['Có', 'Không'], colors: { Có: '#d1495b', Không: '#5c7c8a' },
       get: (r) => (r.colocated ? 'Có' : 'Không') },
   ];
@@ -24,9 +26,10 @@
   const opDim = DIMS[0];
   const LOGO = { Viettel: 'viettel', VinaPhone: 'vinaphone', MobiFone: 'mobifone', Vietnamobile: 'vietnamobile', Gtel: 'gtel' };
   const logo = (op, cls = '') => (LOGO[op] ? `<img class="oplogo ${cls}${op === 'Vietnamobile' ? ' tall' : op === 'Gtel' ? ' semi' : ''}" src="img/logos/${LOGO[op]}.png" alt="${esc(op)}" title="${esc(op)}" loading="lazy">` : '');
-  const typeDim = DIMS[2];
+  const typeDim = DIMS.find((d) => d.key === 'type');
 
   let rows = [];
+  let fieldLabels = {};
   let shown = [];
   let marks = [];
   let here = null;
@@ -59,17 +62,40 @@
   const restyle = () => { const cd = colorDim(); marks.forEach(({ r, m }) => m.setStyle(styleFor(r, cd))); };
   map.on('zoomend', restyle);
 
+  const POPUP_OPT = () => (window.matchMedia('(max-width:760px)').matches
+    ? { maxWidth: 300, autoPanPaddingTopLeft: [16, 110], autoPanPaddingBottomRight: [16, 16] }
+    : { maxWidth: 300, autoPanPaddingTopLeft: [420, 80], autoPanPaddingBottomRight: [20, 20] });
+  const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
   function popup(r) {
-    const tech = ['2G', '3G', '4G', '5G'].filter((_, i) => r.flags[i] === '1').join(', ') || 'Không có';
+    const tech = r.flags == null ? '' : ['2G', '3G', '4G', '5G'].filter((_, i) => r.flags[i] === '1').join(', ') || 'Không có';
     const dd = (k, v) => (v === '' || v == null ? '' : `<dt>${k}</dt><dd>${esc(v)}</dd>`);
-    const type = r.type + (r.note && r.note !== r.type ? ` (${r.note})` : '');
-    return `<div class="pop"><div class="pop-h"><i class="dot" style="background:${opDim.colors[r.operator] || '#999'}"></i><div><b>${esc(r.name)}</b><span class="sub">${logo(r.operator, 'sm') || esc(r.operator)}<em>${esc(r.province)} cũ</em></span></div></div><dl>` +
+    const type = r.type == null ? '' : r.type + (r.note && r.note !== r.type ? ` (${r.note})` : '');
+    const extra = Object.entries(r.extra || {}).map(([k, v]) => dd(esc(fieldLabels[k] || k), v)).join('');
+    const vr = safeUrl(r.vr360) ? `<button class="vrbtn" data-vr="${r.id}"><svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="10" rx="8.2" ry="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="10" cy="10" r="3" fill="currentColor"/></svg>Xem VR 360</button>` : '';
+    return `<div class="pop"><div class="pop-h"><i class="dot" style="background:${opDim.colors[r.operator] || '#999'}"></i><div><b>${esc(r.name)}</b><span class="sub">${logo(r.operator, 'sm') || esc(r.operator)}${r.province ? `<em>${esc(r.province)} cũ</em>` : ''}</span></div></div>${vr}<dl>` +
       dd('Xã, phường', r.area) + dd('Công nghệ', tech) + dd('Loại trạm', type) + dd('Kiểu lắp đặt', r.mount) +
-      dd('Độ cao cột', r.height ? `${r.height} m (${r.height_group})` : 'Không có') + dd('Dùng chung (khai báo)', r.sharing) +
-      dd('Dùng chung vị trí', r.colocated ? 'Có, trong 50 m' : 'Không') +
+      (r.height == null ? '' : dd('Độ cao cột', r.height ? `${r.height} m (${r.height_group})` : 'Không có')) + dd('Dùng chung (khai báo)', r.sharing) +
+      dd('Dùng chung vị trí', r.colocated ? 'Có, trong 50 m' : 'Không') + extra +
       dd('Tọa độ', `${r.lat.toFixed(6)}, ${r.lon.toFixed(6)}${r.fixed ? ' (đã sửa đảo)' : ''}`) + dd('ID', r.id) +
       `</dl><a href="https://www.google.com/maps?q=${r.lat},${r.lon}" target="_blank" rel="noopener">Mở trong Google Maps</a></div>`;
   }
+
+  const vrBox = $('vr');
+  function openVr(r) {
+    const u = safeUrl(r.vr360); if (!u) return;
+    $('vrTitle').textContent = `VR 360 · ${r.name}`;
+    $('vrOpen').href = u;
+    $('vrFrame').src = u;
+    vrBox.hidden = false; $('vrClose').focus();
+  }
+  function closeVr() { vrBox.hidden = true; $('vrFrame').src = 'about:blank'; }
+  $('vrClose').addEventListener('click', closeVr);
+  vrBox.addEventListener('click', (e) => { if (e.target === vrBox) closeVr(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !vrBox.hidden) closeVr(); });
+  map.on('popupopen', (e) => {
+    const b = e.popup.getElement().querySelector('[data-vr]'); if (!b) return;
+    b.addEventListener('click', () => openVr(rows.find((x) => String(x.id) === b.dataset.vr)));
+  });
 
   function passes(r, skipKey) {
     for (const d of DIMS) if (d.key !== skipKey && !active[d.key].has(d.get(r))) return false;
@@ -85,7 +111,7 @@
     shown.forEach((r) => { const v = cd.get(r); freq[v] = (freq[v] || 0) + 1; });
     marks = [...shown].sort((a, b) => freq[cd.get(b)] - freq[cd.get(a)]).map((r) => {
       const m = L.circleMarker([r.lat, r.lon], { renderer, ...styleFor(r, cd) });
-      m.bindPopup(() => popup(r), { maxWidth: 300 }).bindTooltip(r.name, { direction: 'top', offset: [0, -4] }).addTo(layer);
+      m.bindPopup(() => popup(r), POPUP_OPT()).bindTooltip(r.name, { direction: 'top', offset: [0, -4] }).addTo(layer);
       return { r, m };
     });
     $('legend').innerHTML = `<h4>${esc(cd.label)}</h4>` +
@@ -110,6 +136,8 @@
   }
 
   function buildUI() {
+    for (let i = DIMS.length - 1; i >= 0; i--) if (DIMS[i].key !== 'colocated' && DIMS[i].key !== 'vr' && rows.every((r) => r[DIMS[i].key] === undefined)) DIMS.splice(i, 1);
+    if (!DIMS.some((d) => d.key === colorKey)) colorKey = 'operator';
     DIMS.forEach((d) => {
       const present = new Set(rows.map(d.get));
       d.values = [...d.order.filter((v) => present.has(v)), ...[...present].filter((v) => !d.order.includes(v))];
@@ -213,7 +241,7 @@
     }
 
     const byOp = countBy(inside.map((x) => x.r), (r) => r.operator);
-    const byType = countBy(inside.map((x) => x.r), (r) => r.type);
+    const byType = typeDim.values ? countBy(inside.map((x) => x.r), (r) => r.type) : {};
     const total = inside.length;
     let html = '';
     if (total) {
@@ -223,7 +251,7 @@
         `<div><div class="num">${fmt(total)}</div><div class="cap">trạm trong bán kính ${radiusKm} km</div></div></div>` +
         `<div class="stack" role="img" aria-label="Tỷ lệ trạm theo nhà mạng">${ops.map((v) => `<i style="width:${(byOp[v] / total) * 100}%;background:${opDim.colors[v]}" title="${esc(v)}"></i>`).join('')}</div>` +
         `<ul class="ops">${ops.map((v) => `<li><i class="dot" style="background:${opDim.colors[v]}"></i><span class="opn">${logo(v, 'md')}</span><span class="n">${fmt(byOp[v])}</span><span class="p">${Math.round((byOp[v] / total) * 100)}%</span></li>`).join('')}</ul>` +
-        `<h3 class="sub3">Loại trạm</h3><p class="types">${typeDim.values.filter((v) => byType[v]).map((v) => `${esc(v)} ${fmt(byType[v])}`).join(', ')}</p>` +
+        (typeDim.values ? `<h3 class="sub3">Loại trạm</h3><p class="types">${typeDim.values.filter((v) => byType[v]).map((v) => `${esc(v)} ${fmt(byType[v])}`).join(', ')}</p>` : '') +
         `<h3 class="sub3">Gần nhất</h3><ul class="nearest">${inside.slice(0, 8).map((x, i) => `<li><button data-i="${i}"><i class="dot" style="background:${opDim.colors[x.r.operator] || '#999'}"></i><span class="nm">${esc(x.r.name)}<small>${esc(x.r.operator)}</small></span><span class="d">${x.d.toFixed(2)} km</span></button></li>`).join('')}</ul>`;
     } else {
       html = `<div class="hero"><svg class="rings" viewBox="0 0 92 92" aria-hidden="true"><circle class="r" cx="46" cy="46" r="43" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="46" cy="46" r="4.5" fill="#0a6e78"/></svg>` +
@@ -250,7 +278,7 @@
       const b = e.target.closest('button[data-i]'); if (!b) return;
       const x = inside[+b.dataset.i]; if (!x) return;
       map.setView([x.r.lat, x.r.lon], Math.max(map.getZoom(), 15));
-      L.popup({ maxWidth: 300 }).setLatLng([x.r.lat, x.r.lon]).setContent(popup(x.r)).openOn(map);
+      L.popup(POPUP_OPT()).setLatLng([x.r.lat, x.r.lon]).setContent(popup(x.r)).openOn(map);
       if (window.matchMedia('(max-width:760px)').matches) setSheet(false);
     });
     $('nearClear').addEventListener('click', () => { here = null; nearMsg(''); updateNear(false); });
@@ -283,14 +311,21 @@
   }
 
   renderEmpty();
-  fetch('data/sites.json')
-    .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-    .then((data) => { rows = data; buildUI(); bindUI(); bindNear(); render(); fit(); })
+  const getJson = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); });
+  Promise.all([
+    getJson('api/sites').catch(() => getJson('data/sites.json')),
+    getJson('api/config').catch(() => ({ fields: [] })),
+  ])
+    .then(([data, cfg]) => {
+      rows = data;
+      cfg.fields.forEach((f) => { fieldLabels[f.key] = f.label; });
+      buildUI(); bindUI(); bindNear(); render(); fit();
+    })
     .catch((e) => {
       $('srcinfo').textContent = 'Không tải được dữ liệu';
       $('sheetSum').textContent = 'Không tải được dữ liệu';
       $('sheetBtn').addEventListener('click', () => setSheet(!$('panel').classList.contains('open')));
       setSheet(true);
-      nearMsg(`Không tải được data/sites.json (${e.message}). Hãy chạy qua máy chủ web (make serve) sau khi tạo dữ liệu bằng make data; đừng mở trực tiếp tệp HTML.`, true);
+      nearMsg(`Không tải được dữ liệu (${e.message}). Hãy chạy máy chủ bằng make serve; đừng mở trực tiếp tệp HTML.`, true);
     });
 })();
