@@ -30,6 +30,9 @@
   ];
   DIMS.forEach((d) => { d.get = d.get || ((r) => r[d.key] || 'Không rõ'); });
   const opDim = DIMS[0];
+  // Logo từng nhà mạng (web/img/logos). alt là tên nhà mạng khi logo đứng một mình.
+  const LOGO = { Viettel: 'viettel', VinaPhone: 'vinaphone', MobiFone: 'mobifone', Vietnamobile: 'vietnamobile', Gtel: 'gtel' };
+  const logo = (op, cls = '') => (LOGO[op] ? `<img class="oplogo ${cls}${op === 'Vietnamobile' ? ' tall' : op === 'Gtel' ? ' semi' : ''}" src="img/logos/${LOGO[op]}.png" alt="${esc(op)}" title="${esc(op)}" loading="lazy">` : '');
   const typeDim = DIMS[2];
 
   let rows = [];
@@ -71,7 +74,7 @@
     const tech = ['2G', '3G', '4G', '5G'].filter((_, i) => r.flags[i] === '1').join(', ') || 'Không có';
     const dd = (k, v) => (v === '' || v == null ? '' : `<dt>${k}</dt><dd>${esc(v)}</dd>`);
     const type = r.type + (r.note && r.note !== r.type ? ` (${r.note})` : '');
-    return `<div class="pop"><div class="pop-h"><i class="dot" style="background:${opDim.colors[r.operator] || '#999'}"></i><div><b>${esc(r.name)}</b><span>${esc(r.operator)}, ${esc(r.province)} cũ</span></div></div><dl>` +
+    return `<div class="pop"><div class="pop-h"><i class="dot" style="background:${opDim.colors[r.operator] || '#999'}"></i><div><b>${esc(r.name)}</b><span class="sub">${logo(r.operator, 'sm') || esc(r.operator)}<em>${esc(r.province)} cũ</em></span></div></div><dl>` +
       dd('Xã, phường', r.area) + dd('Công nghệ', tech) + dd('Loại trạm', type) + dd('Kiểu lắp đặt', r.mount) +
       dd('Độ cao cột', r.height ? `${r.height} m (${r.height_group})` : 'Không có') + dd('Dùng chung (khai báo)', r.sharing) +
       dd('Dùng chung vị trí', r.colocated ? 'Có, trong 50 m' : 'Không') +
@@ -99,7 +102,7 @@
       return { r, m };
     });
     $('legend').innerHTML = `<h4>${esc(cd.label)}</h4>` +
-      cd.values.filter((v) => active[cd.key].has(v)).map((v) => `<div><i class="dot" style="background:${cd.colors[v]}"></i>${esc(v)}<span>${fmt(freq[v] || 0)}</span></div>`).join('');
+      cd.values.filter((v) => active[cd.key].has(v)).map((v) => `<div><i class="dot" style="background:${cd.colors[v]}"></i>${cd.key === 'operator' ? logo(v) : esc(v)}<span>${fmt(freq[v] || 0)}</span></div>`).join('');
     $('sheetSum').textContent = `${fmt(shown.length)} trạm đang hiển thị`;
     $('srcinfo').textContent = shown.length === rows.length ? `${fmt(rows.length)} trạm có tọa độ hợp lệ` : `${fmt(shown.length)} trong ${fmt(rows.length)} trạm`;
     updateCounts();
@@ -130,7 +133,7 @@
     $('colorChips').innerHTML = DIMS.map((d) => `<button role="radio" aria-checked="${d.key === colorKey}" data-key="${d.key}">${esc(d.label)}</button>`).join('');
     $('groups').innerHTML = DIMS.map((d) =>
       `<div class="grp"><div class="grp-h"><h3>${esc(d.label)}</h3><button class="link" data-all="${d.key}">Bỏ chọn</button></div><div class="chips">` +
-      d.values.map((v) => `<button class="chip" aria-pressed="true" data-dim="${d.key}" data-val="${esc(v)}"><i class="dot" style="background:${d.colors[v]}"></i>${esc(v)}<em></em></button>`).join('') +
+      d.values.map((v) => `<button class="chip${d.key === 'operator' ? ' has-logo' : ''}" aria-pressed="true" data-dim="${d.key}" data-val="${esc(v)}" aria-label="${esc(v)}"><i class="dot" style="background:${d.colors[v]}"></i>${d.key === 'operator' ? logo(v) : esc(v)}<em></em></button>`).join('') +
       '</div></div>').join('');
     $('baseSeg').innerHTML = BASES.map((b) => `<button role="radio" aria-checked="${b === curBase}" data-key="${b.key}">${esc(b.label)}</button>`).join('');
     $('radiusSeg').innerHTML = RADII.map((k) => `<button role="radio" aria-checked="${k === radiusKm}" data-km="${k}">${k} km</button>`).join('');
@@ -238,7 +241,7 @@
         `<circle class="r" cx="46" cy="46" r="43" stroke-width="1.5" stroke-dasharray="4 4"/><circle class="r" cx="46" cy="46" r="29" stroke-width="1.5" opacity=".6"/><circle class="r" cx="46" cy="46" r="15" stroke-width="1.5" opacity=".35"/><circle cx="46" cy="46" r="4.5" fill="#0a6e78"/></svg>` +
         `<div><div class="num">${fmt(total)}</div><div class="cap">trạm trong bán kính ${radiusKm} km</div><div class="cap2">khoảng ${fmt(poles)} vị trí cột, trạm cách nhau dưới 50 m tính chung</div></div></div>` +
         `<div class="stack" role="img" aria-label="Tỷ lệ trạm theo nhà mạng">${ops.map((v) => `<i style="width:${(byOp[v] / total) * 100}%;background:${opDim.colors[v]}" title="${esc(v)}"></i>`).join('')}</div>` +
-        `<ul class="ops">${ops.map((v) => `<li><i class="dot" style="background:${opDim.colors[v]}"></i><span>${esc(v)}</span><span class="n">${fmt(byOp[v])}</span><span class="p">${Math.round((byOp[v] / total) * 100)}%</span></li>`).join('')}</ul>` +
+        `<ul class="ops">${ops.map((v) => `<li><i class="dot" style="background:${opDim.colors[v]}"></i><span class="opn">${logo(v, 'md')}</span><span class="n">${fmt(byOp[v])}</span><span class="p">${Math.round((byOp[v] / total) * 100)}%</span></li>`).join('')}</ul>` +
         `<h3 class="sub3">Loại trạm</h3><p class="types">${typeDim.values.filter((v) => byType[v]).map((v) => `${esc(v)} ${fmt(byType[v])}`).join(', ')}</p>` +
         `<h3 class="sub3">Gần nhất</h3><ul class="nearest">${inside.slice(0, 8).map((x, i) => `<li><button data-i="${i}"><i class="dot" style="background:${opDim.colors[x.r.operator] || '#999'}"></i><span class="nm">${esc(x.r.name)}<small>${esc(x.r.operator)}</small></span><span class="d">${x.d.toFixed(2)} km</span></button></li>`).join('')}</ul>`;
     } else {

@@ -33,6 +33,8 @@ Cột pipeline đọc: `ID, SITE_NAME, OPERATOR, LONGITUDE, LATITUDE, PRECINCT, 
 
 Bản đồ tràn màn hình với bảng điều khiển nổi (trên điện thoại là bảng trượt từ đáy). Thanh "Tô màu theo" ở phía trên bản đồ đổi cách tô điểm theo danh mục; màu rực chỉ dành cho dữ liệu (nhà mạng, loại trạm…), phần giao diện giữ tông xanh dầu trung tính. Họ chữ Be Vietnam Pro (giấy phép OFL) được đặt sẵn trong `web/vendor/fonts/`, không cần internet để tải font.
 
+Logo các nhà mạng nằm trong `web/img/logos/` (đã cắt viền trắng); chúng thuộc về chủ sở hữu thương hiệu và chỉ dùng để nhận diện nhà mạng trên bản đồ. Muốn đổi logo, thay tệp cùng tên (viettel, vinaphone, mobifone, vietnamobile, gtel).
+
 ## Tìm trạm quanh vị trí của bạn
 
 Khung "Quanh bạn" ở đầu bảng điều khiển (trên điện thoại có thêm nút định vị tròn luôn hiện):
